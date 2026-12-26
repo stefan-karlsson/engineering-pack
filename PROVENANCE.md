@@ -2,8 +2,9 @@
 
 | Material | Origin | Licence |
 | --- | --- | --- |
-| `skills/`, `tooling/` and the guides | Written for this repository. The requirements come from [issue 1](https://github.com/stefan-karlsson/engineering-pack/issues/1) and [issue 2](https://github.com/stefan-karlsson/engineering-pack/issues/2). | Apache-2.0 |
+| `skills/`, `tooling/` and the guides | Written for this repository. The requirements come from [issue 1](https://github.com/stefan-karlsson/engineering-pack/issues/1) and [issue 2](https://github.com/stefan-karlsson/engineering-pack/issues/2). Those for `tooling/selection/` come from [issue 3](https://github.com/stefan-karlsson/engineering-pack/issues/3). | Apache-2.0 |
 | The feed code and requirements in the example reviews and `tooling/examples/` | Made up for this repository. | Apache-2.0 |
+| The Git history of a clip feed in `tooling/selection/testing/history/` | Made up for this repository as test material. Its commits, files and author are invented, and nothing comes from a real repository. | Apache-2.0 |
 | `LICENSE` | The [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt), unmodified. | Not applicable |
 
 AI agents drafted the material written for this repository, under Stefan Karlsson's direction. Changes undergo review.

@@ -1,6 +1,6 @@
 # Contributing
 
-You need Node 24 or 26, pnpm 11 and Git. You do not need an AI account.
+You need Linux, Node 24 or 26, pnpm 11 and Git. [What the tests need](#what-the-tests-need) has the details. You do not need an AI account.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -8,6 +8,15 @@ pnpm check
 ```
 
 The install downloads the development packages. After that, `pnpm check` works offline. It checks every skill first and stops there if one is broken, so the correction does not drown in test output. Then it checks the code's formatting and types and runs the tests. It does not write to the repository. Run `pnpm fix` to correct the code's formatting.
+
+### What the tests need
+
+These needs are for contributors only. A person who uses a skill does not have them.
+
+- **Linux.** CI runs `pnpm check` on Ubuntu. macOS and WSL have not been tried. The tests do not run on Windows itself, because it has no `mkfifo` or `/bin/sh`.
+- **Git.** The tests were run with Git 2.53. An older Git may lack options that they use.
+- **POSIX tools.** A shell at `/bin/sh`, and `cat` and `mkfifo` on the path. Ubuntu has all three. Small shell scripts stand for hooks and filters that must never run, and named pipes stand for files that would make Git wait.
+- **A temporary folder** that allows links, named pipes, file permissions and running a script. If yours does not run scripts, set `TMPDIR` to one that does.
 
 ## Change a skill
 
@@ -65,6 +74,11 @@ The build takes every Markdown file it finds in a skill folder, also one that yo
 - `tooling/pack/Provenance.ts` describes `dist/provenance.json`. It is internal and can change in any version. Its test checks that Zod and the JSON Schema made from it accept and reject the same records. They check only the form of the repository address, so `readPackSource.ts` also parses it as a URL. Nothing checks that the address exists.
 - `tooling/files/` reads the source and writes the result.
 - `tooling/main.ts` is the command line.
+- `tooling/selection/` picks the exact commits a review compares, and checks later whether they are still the right ones. No skill uses it yet, and the build leaves it out. [Its README](tooling/selection/README.md) has the rules and the limits. When you change it, also run its acceptance tests. They make invented commits in temporary repositories, so you have to allow that for the one command:
+
+  ```sh
+  ALLOW_FIXTURE_COMMITS=yes pnpm acceptance
+  ```
 
 Add a test beside the code when you add a rule: one case that passes and one that fails. Use `createSource` in `tooling/testing/` when a test needs files. It writes a small source in a new temporary folder. A test never copies or changes the checkout.
 

@@ -16,6 +16,7 @@
   "scripts": {
     "check": "node tooling/main.ts check && biome check --error-on-warnings . && tsc && pnpm test",
     "test": "node --test \"tooling/**/*.test.ts\"",
+    "acceptance": "node --test tooling/selection/acceptance/committedHistory.ts",
     "build": "node tooling/main.ts build",
     "fix": "biome check --write ."
   },

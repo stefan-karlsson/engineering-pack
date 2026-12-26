@@ -34,6 +34,30 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "tooling/selection/*.ts",
+        "!tooling/selection/index.ts",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**", "./git/**", "../**"],
+                    "message": "The selection rules do no I/O. They reach a repository through the Repository interface."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
