@@ -1,0 +1,6 @@
+{
+  "display.py": "Use the optional alias in place of the public name. None means unset. An empty alias is an intentional blank. Both names otherwise contain strings. Python 3.",
+  "duration.py": "Round a duration up to whole minutes. Durations are nonnegative integer seconds, at most 86400. Python 3.",
+  "feed.sql": "The feed returns clip IDs in ascending order. It includes unmuted clips with priority at least 2. Add pinned clips of any priority under the same eligibility rules apart from priority. The SQLite table clips contains a unique non-null integer clip_id and non-null integer columns muted and pinned (0 or 1) and priority (0 to 3).",
+  "pass.py": "Extend the youth pass through age 18 inclusive while keeping the starting age of 12. Age is an integer from 0 to 120. Python 3."
+}

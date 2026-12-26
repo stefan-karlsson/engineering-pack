@@ -18,7 +18,11 @@ export const Provenance = z.strictObject({
   files: z
     .array(
       z.strictObject({
-        path: z.string().regex(/^skills\/\S+$/),
+        path: z
+          .string()
+          .regex(
+            /^(?:skills\/\S+|claude\/\.claude\/skills\/review-change\/\S+|claude\/proof\/agents\/code-reviewer\.md)$/,
+          ),
         sha256: z.string().regex(/^[0-9a-f]{64}$/),
       }),
     )

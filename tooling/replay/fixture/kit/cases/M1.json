@@ -1,0 +1,5 @@
+{
+  "path": "pass.py",
+  "base": "def eligible(age):\n    return 12 <= age < 18\n",
+  "proposed": "def eligible(age):\n    return 11 < age < 19\n"
+}

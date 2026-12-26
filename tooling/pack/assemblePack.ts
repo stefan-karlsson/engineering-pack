@@ -1,4 +1,5 @@
 import { hash } from "node:crypto";
+import { assembleClaudePack } from "./assembleClaudePack.ts";
 import { findPathProblems } from "./findPathProblems.ts";
 import type { PackFile } from "./PackFile.ts";
 import type { Problem } from "./Problem.ts";
@@ -44,10 +45,10 @@ export function assemblePack(source: PackSource): AssembledPack {
     return { kind: "rejected", problems: problems.toSorted(compareByPath) };
   }
 
-  const files = [
-    ...legalFiles,
-    ...skills.flatMap((skill) => skill.files),
-  ].toSorted(compareByPath);
+  const portable = [...legalFiles, ...skills.flatMap((skill) => skill.files)];
+  const files = [...portable, ...assembleClaudePack(portable)].toSorted(
+    compareByPath,
+  );
 
   return {
     kind: "assembled",

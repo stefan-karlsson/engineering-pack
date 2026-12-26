@@ -1,0 +1,5 @@
+{
+  "base": "SELECT clip_id\nFROM clips\nWHERE muted = 0 AND priority >= 2\nORDER BY clip_id;\n",
+  "path": "feed.sql",
+  "proposed": "SELECT clip_id\nFROM clips\nWHERE muted = 0 AND (priority >= 2\n   OR pinned = 1);\n"
+}

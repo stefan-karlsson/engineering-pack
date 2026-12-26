@@ -40,6 +40,53 @@ In the third example, the reviewer cannot see `findPinnedClips`. The file with t
 
 The examples ship with the skill, so an agent may have seen them. Do not use them to measure how well it reviews.
 
+## Replay the development grader
+
+Run this from the Engineering Pack root with Node 24 or 26 and pnpm 11.29.0.
+Put the local pnpm 11.29.0 executable on `PATH` ahead of any uncached Corepack
+shim, or preload that version in Corepack's own cache. The Corepack cache is
+separate from the pnpm store. If Corepack is missing this version, switch to
+the local executable or restore a preloaded cache from a local copy before retrying.
+
+For an offline run, use a pnpm store and cache that already contain the packages
+and verification data for this lockfile.
+
+```sh
+COREPACK_ENABLE_NETWORK=0 pnpm install --offline --frozen-lockfile
+COREPACK_ENABLE_NETWORK=0 pnpm_config_verify_deps_before_run=false pnpm --offline replay
+```
+
+If your store and cache are in other locations, pass `--store-dir` and
+`--cache-dir` to the install command. An offline install fails if required data
+is missing. `COREPACK_ENABLE_NETWORK=0` disables network access in Corepack.
+pnpm can automatically install dependencies before running a script.
+`pnpm_config_verify_deps_before_run=false` disables that step for replay.
+
+The replay uses Linux with unprivileged user namespaces, Bubblewrap, strace,
+Python 3 with SQLite, and GCC with static C libraries. It also uses the system
+shell, timeout and prlimit. The transport is a small C program with scripted
+responses for checking the trace. Bubblewrap runs it with a read-only packet,
+a fresh filesystem view and a separate network namespace. The trace checks
+expect the syscalls of that transport. Run replay from a Linux host or sandbox
+that permits its Bubblewrap children to create user namespaces. Some outer
+Bubblewrap sandboxes block nested user namespaces. On those systems, run the
+offline pnpm command from the host and let the fixture isolate its children.
+
+The test checks the sealed kit and the reviewed copies of the helper scripts,
+source pin and reference digests. It runs the fixture in two fresh temporary
+locations, verifies each receipt and checks all eight audited reference
+artifacts by name and digest. It also runs targeted mutations in disposable copies.
+Set `TMPDIR` to a directory that allows running binaries if your default
+temporary directory does not. The test removes its temporary files when it
+finishes.
+
+The cases cover visibility, ordering, omissions and age boundaries. The grader
+also checks whether a finding has the right location, whether it repeats a
+finding, and whether a trace supports a claimed check. For example, a complete
+trace that contains no database tests contradicts a claim that those tests ran.
+The checks use synthetic annotations and development cases. See the [fixture
+notes](tooling/replay/fixture/README.md) for what the replay verifies.
+
 ## Rules for a skill
 
 When one of these is broken, `pnpm check` names the file and the correction:
@@ -74,13 +121,15 @@ The build takes every Markdown file it finds in a skill folder, also one that yo
 - `tooling/pack/Provenance.ts` describes `dist/provenance.json`. It is internal and can change in any version. Its test checks that Zod and the JSON Schema made from it accept and reject the same records. They check only the form of the repository address, so `readPackSource.ts` also parses it as a URL. Nothing checks that the address exists.
 - `tooling/files/` reads the source and writes the result.
 - `tooling/main.ts` is the command line.
-- `tooling/selection/` picks the exact commits a review compares, and checks later whether they are still the right ones. No skill uses it yet, and the build leaves it out. [Its README](tooling/selection/README.md) has the rules and the limits. When you change it, also run its acceptance tests. They make invented commits in temporary repositories, so you have to allow that for the one command:
+- `tooling/selection/` picks the exact commits a review compares and checks whether they are still the right ones. The Claude Code proof uses it. The build leaves this contributor tooling out of the distributed files. [The selector guide](tooling/selection/README.md) has the rules and limits. When you change it, also run its acceptance tests. They make invented commits in temporary repositories, so you have to allow that for the one command:
 
   ```sh
   ALLOW_FIXTURE_COMMITS=yes pnpm acceptance
   ```
 
 Add a test beside the code when you add a rule: one case that passes and one that fails. Use `createSource` in `tooling/testing/` when a test needs files. It writes a small source in a new temporary folder. A test never copies or changes the checkout.
+
+The [Claude Code proof](tooling/claude/README.md) describes the generated files, how to replay the offline cases and what the results establish.
 
 ## Send the change
 

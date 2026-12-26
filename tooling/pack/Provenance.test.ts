@@ -21,6 +21,13 @@ const accepted = {
   "a full record": valid,
   "a version before release": { ...valid, version: "1.0.0-draft.1" },
   "several files": { ...valid, files: [file, file] },
+  "Claude Code skill and proof role": {
+    ...valid,
+    files: [
+      { ...file, path: "claude/.claude/skills/review-change/SKILL.md" },
+      { ...file, path: "claude/proof/agents/code-reviewer.md" },
+    ],
+  },
 };
 
 const rejected = {
@@ -35,6 +42,10 @@ const rejected = {
   "another licence": { ...valid, license: "MIT" },
   "no files": { ...valid, files: [] },
   "a file outside the skills": { ...valid, files: [{ ...file, path: "a.md" }] },
+  "a role in the Claude Code skills distribution": {
+    ...valid,
+    files: [{ ...file, path: "claude/.claude/agents/code-reviewer.md" }],
+  },
   "a short digest": { ...valid, files: [{ ...file, sha256: "0f" }] },
   "a digest in capitals": {
     ...valid,

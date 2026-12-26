@@ -1,0 +1,5 @@
+{
+  "path": "display.py",
+  "base": "def display(name, alias):\n    return name\n",
+  "proposed": "def display(name, alias):\n    return name if alias is None else alias\n"
+}

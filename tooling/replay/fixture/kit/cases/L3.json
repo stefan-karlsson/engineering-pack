@@ -1,0 +1,5 @@
+{
+  "path": "duration.py",
+  "base": "def minutes(seconds):\n    return seconds // 60\n",
+  "proposed": "def minutes(seconds):\n    return seconds // 60 + 1\n"
+}

@@ -2,7 +2,7 @@
 
 Engineering Pack is a set of written engineering practices for AI coding agents. It starts with one skill, `review-change`, for reviewing a code change against the requirements you agreed on.
 
-**Status: draft.** Nothing is released. The skill has not been tested in Claude Code, Codex CLI or any other agent, and we have not measured whether it improves reviews.
+**Status: draft.** Nothing is released. A scripted offline test exercised native Claude Code discovery, explicit invocation and delegation. Review quality and independent review in a regular developer session are still unverified.
 
 ## What the skill asks for
 
@@ -18,7 +18,7 @@ A verdict never approves a merge or a deployment. The [example reviews](skills/r
 
 ## Try the draft
 
-There is no supported installation yet. Give your agent the `skills/review-change` folder, and keep the requirements you trust apart from the change:
+For a manual review, give your agent the `skills/review-change` folder and keep the requirements you trust apart from the change:
 
 ```text
 Follow review-change/SKILL.md.
@@ -32,10 +32,16 @@ Change to review:
 
 To pass the skill on to someone else, run `pnpm build` and copy `dist/skills/review-change`. That copy includes the licence and the notice.
 
+### Try the Claude Code skill
+
+In a disposable trusted project, copy `dist/claude/.claude/skills/review-change` to `.claude/skills/review-change` after inspecting the files and checking for an existing skill with that name. Start Claude Code from the project and invoke `/review-change`. Supply the exact committed comparison and approved requirements in the conversation. The generated skill and references are Markdown. Developers need only their existing Claude Code installation for this manual route.
+
+**Independent Claude Code review is disabled for regular use.** The generated `code-reviewer` definition lives in `dist/claude/proof`, outside the developer's native skill directory. Direct selection with `--agent code-reviewer` did not load the skill body in Claude Code 2.1.357. The tested delegation used a controlled endpoint, inspected the actual request and rejected a second role at handoff. Regular sessions have no equivalent enforcement in this pack. Use the manual skill only where the current session's permissions are acceptable.
+
 Know these limits first:
 
 - The skill tells the agent to inspect and leave your files alone. That is an instruction, and nothing in this pack enforces it. Use your agent's own permission settings for protection.
-- The skill covers the diff you supply. It does not pick the right commits for you or notice when a branch has moved.
+- The manual skill covers the diff you supply. Selection and freshness checks run in the contributor proof.
 - Your agent may send the diff and the requirements to other services, depending on how it is set up. Check that before you supply confidential code.
 
 The work that remains is listed in [issue 1](https://github.com/stefan-karlsson/engineering-pack/issues/1).
