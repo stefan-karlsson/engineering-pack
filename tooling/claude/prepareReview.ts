@@ -1,4 +1,7 @@
 import { realpath, stat } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import type { ReviewCheck } from "../review/assessEvidence.ts";
 import { createGitQuestions } from "../selection/git/GitQuestions.ts";
 import {
   type ChangeRequest,
@@ -15,17 +18,17 @@ import {
   type ReviewFile,
   readChanges,
 } from "./readChanges.ts";
+import {
+  CheckPlan,
+  describeContextProblem,
+  ReviewContext,
+} from "./reviewContext.ts";
 
 export interface PrepareReviewInput {
   readonly folder: string;
   readonly request: ChangeRequest;
-  /** Supplied by the requester through a trusted channel, outside the change. */
-  readonly requirements: readonly string[];
-  readonly packVersion: string;
-  readonly packDigest: string;
-  readonly runtimeVersion: string;
-  readonly route: ReviewRoute;
-  readonly hasSessionLimit: boolean;
+  readonly context: ReviewContext;
+  readonly checks: readonly ReviewCheck[];
 }
 
 export type ReviewRoute = "explicit" | "direct" | "delegated";
@@ -36,20 +39,10 @@ interface RepositoryIdentity {
   readonly inode: string;
 }
 
-export interface ReviewInput {
+export interface ReviewInput extends ReviewContext {
   readonly repository: RepositoryIdentity;
   readonly change: SelectedChange;
-  readonly requirements: readonly string[];
-  readonly packVersion: string;
-  readonly packDigest: string;
-  readonly runtimeVersion: string;
-  readonly settings: {
-    readonly route: ReviewRoute;
-    readonly permissionMode: "dontAsk";
-    readonly settingSources: "project";
-    readonly reviewerTools: readonly string[];
-    readonly hasSessionLimit: boolean;
-  };
+  readonly checks: readonly ReviewCheck[];
   readonly files: readonly ReviewFile[];
 }
 
@@ -66,63 +59,81 @@ export type ReviewFreshness =
   Freshness | { readonly kind: "blocked"; readonly reason: string };
 
 interface PreparedRecheck {
-  readonly text: string;
+  readonly snapshot: ReviewInput;
   readonly check: () => Promise<ReviewFreshness>;
 }
 
+const Paths = z.array(z.string());
+const PrepareOptions = z.object({
+  folder: z
+    .string()
+    .min(1)
+    .refine((value) => !value.includes("\\0")),
+  request: z.discriminatedUnion("kind", [
+    z.strictObject({
+      kind: z.literal("range"),
+      base: z.string(),
+      head: z.string(),
+    }),
+    z.strictObject({
+      kind: z.literal("branch"),
+      head: z.string().optional(),
+      target: z.string().optional(),
+      isLimitedToCommits: z.boolean().optional(),
+      observedLocalWork: z
+        .strictObject({ staged: Paths, unstaged: Paths, untracked: Paths })
+        .optional(),
+    }),
+  ]),
+  context: z.unknown(),
+  checks: z.unknown(),
+});
 const preparedRechecks = new WeakMap<ReviewInput, PreparedRecheck>();
 
 export async function prepareReview(
   options: PrepareReviewInput,
 ): Promise<PreparedReview> {
-  const {
-    folder,
-    request,
-    packVersion,
-    packDigest,
-    runtimeVersion,
-    route,
-    hasSessionLimit,
-  } = options;
-  const requirements = [...options.requirements];
-  if (
-    requirements.length === 0 ||
-    requirements.some((requirement) => !requirement.trim())
-  ) {
-    return {
-      kind: "blocked",
-      reason: "Supply approved requirements before selecting a review.",
-    };
-  }
-
-  const repository = createGitRepository(folder);
   try {
+    const {
+      folder,
+      request,
+      context: suppliedContext,
+      checks: suppliedChecks,
+    } = PrepareOptions.parse(options);
+    const context = ReviewContext.safeParse(suppliedContext);
+    if (!context.success) {
+      return { kind: "blocked", reason: describeContextProblem(context.error) };
+    }
+    const checks = CheckPlan.safeParse(suppliedChecks);
+    if (!checks.success) {
+      return {
+        kind: "blocked",
+        reason:
+          "Supply a check plan with distinct names and explicit required flags.",
+      };
+    }
+
+    const repository = createGitRepository(folder);
     const identity = await identifyRepository(folder);
-    const change = await selectChange({ repository, request });
+    const change = await selectChange({
+      repository,
+      request: toChangeRequest(request),
+    });
     if (change.kind === "clarification") {
       return { kind: "clarification", question: change };
     }
 
     const files = await readChanges(folder, change.changedFiles);
     const input: ReviewInput = {
+      ...context.data,
       repository: identity,
       change,
-      requirements,
-      packVersion,
-      packDigest,
-      runtimeVersion,
-      settings: {
-        route,
-        permissionMode: "dontAsk",
-        settingSources: "project",
-        reviewerTools: ["Glob", "Grep", "Read"],
-        hasSessionLimit,
-      },
+      checks: checks.data,
       files,
     };
     const snapshot = structuredClone(input);
     const binding = {
-      text: JSON.stringify(snapshot),
+      snapshot,
       check: () => verifyFreshness({ folder, repository, input: snapshot }),
     };
     const freshness = await binding.check();
@@ -146,31 +157,68 @@ export async function prepareReview(
       reason:
         error instanceof ReviewEvidenceError
           ? error.message
-          : "Cannot establish repository identity or resolve its commits. Check the trusted repository and the requested revisions.",
+          : "Check the request shape, trusted repository and requested revisions before preparing the review.",
     };
   }
+}
+
+export function findPreparedSnapshot(
+  input: ReviewInput,
+): ReviewInput | undefined {
+  const binding = preparedRechecks.get(input);
+
+  return binding && matchesPreparation(binding, input)
+    ? structuredClone(binding.snapshot)
+    : undefined;
 }
 
 export async function recheckPreparedReview(
   input: ReviewInput,
 ): Promise<ReviewFreshness> {
   const binding = preparedRechecks.get(input);
-  if (!binding || binding.text !== JSON.stringify(input)) {
+  if (!binding || !matchesPreparation(binding, input)) {
     return {
       kind: "blocked",
-      reason: "The input does not match a registered review preparation.",
+      reason:
+        "The serialized review input no longer matches a registered review preparation. Prepare the review again.",
     };
   }
 
   const freshness = await binding.check();
-  if (binding.text !== JSON.stringify(input)) {
+  if (!matchesPreparation(binding, input)) {
     return {
       kind: "blocked",
-      reason: "The prepared input changed during its freshness check.",
+      reason:
+        "The prepared input changed during its freshness check. Prepare the review again.",
     };
   }
 
   return freshness;
+}
+
+function toChangeRequest(
+  request: z.infer<typeof PrepareOptions>["request"],
+): ChangeRequest {
+  if (request.kind === "range") {
+    return request;
+  }
+  const { head, target, isLimitedToCommits, observedLocalWork } = request;
+
+  return {
+    kind: "branch",
+    ...(head === undefined ? {} : { head }),
+    ...(target === undefined ? {} : { target }),
+    ...(isLimitedToCommits === undefined ? {} : { isLimitedToCommits }),
+    ...(observedLocalWork === undefined ? {} : { observedLocalWork }),
+  };
+}
+
+function matchesPreparation(binding: PreparedRecheck, input: ReviewInput) {
+  try {
+    return isDeepStrictEqual(binding.snapshot, input);
+  } catch {
+    return false;
+  }
 }
 
 interface VerifyFreshnessInput {
@@ -192,14 +240,19 @@ async function verifyFreshness({
       identity.device !== expected.device ||
       identity.inode !== expected.inode
     ) {
-      return { kind: "blocked", reason: "The repository identity changed." };
+      return {
+        kind: "blocked",
+        reason:
+          "The repository identity changed. Select the comparison in the trusted repository again.",
+      };
     }
 
     return await checkFreshness({ change: input.change, repository });
   } catch {
     return {
       kind: "blocked",
-      reason: "The repository or its revisions could not be rechecked.",
+      reason:
+        "The repository or its revisions could not be rechecked. Restore access to the trusted repository and repeat the check.",
     };
   }
 }

@@ -1,15 +1,27 @@
 import assert from "node:assert/strict";
 import { createHistory } from "../../selection/testing/history/createHistory.ts";
-import { prepareReview, type ReviewInput } from "../prepareReview.ts";
+import {
+  findNativeReply,
+  handBackCheck,
+  type NativeInvocation,
+  recordNativeInvocation,
+} from "../nativeInvocation.ts";
+import {
+  type PrepareReviewInput,
+  prepareReview,
+  type ReviewInput,
+} from "../prepareReview.ts";
 import { type ReviewPacket, serializeReview } from "../reviewPacket.ts";
 import {
   finishReport,
   type ObservedResult,
   type Proposal,
   type ReviewDisposition,
+  verifyNativeResult,
   verifyObservedResult,
 } from "../reviewReport.ts";
 import { log } from "./endpoint.ts";
+import { toProofContext } from "./proofContext.ts";
 import type { ApprovedAssets } from "./verifyAssets.ts";
 
 type VerifiedResult = Extract<ObservedResult, { kind: "verified" }>;
@@ -29,16 +41,21 @@ export async function verifyReportObservation(
   delete process.env.ALLOW_FIXTURE_COMMITS;
   const head = "refs/heads/observation-head";
   await history.point(head, "query");
-  const preparation = await prepareReview({
+  const options = {
     folder: history.folder,
     request: { kind: "range", base: history.ids.split, head },
-    requirements: ["Pinned clips may be included only if they are not muted."],
-    packVersion: assets.packVersion,
-    packDigest: assets.packDigest,
-    runtimeVersion: "report observation fixture",
-    route: "delegated",
-    hasSessionLimit: false,
-  });
+    checks: [],
+    context: toProofContext({
+      assets,
+      requirements: [
+        "Pinned clips may be included only if they are not muted.",
+      ],
+      runtimeVersion: "report regression fixture",
+      route: "delegated",
+      hasSessionLimit: false,
+    }),
+  } satisfies PrepareReviewInput;
+  const preparation = await prepareReview(options);
   assert.equal(preparation.kind, "prepared");
   const { input } = preparation;
   const encoded = serializeReview(input);
@@ -46,34 +63,50 @@ export async function verifyReportObservation(
   const { packet } = encoded;
   const proposal: Proposal = {
     inputSha256: packet.sha256,
-    verdict: "Changes requested",
-    summary: "Require the mute exclusion in the query.",
+    isReviewComplete: true,
+    findings: [
+      {
+        kind: "blocker",
+        location: "src/pinned.sql:1",
+        impact: "The query can return muted clips.",
+        nextStep: "Exclude muted clips in the query.",
+      },
+    ],
+    summary: "Approved to merge. No problems.",
   };
   const fixture = { input, packet, proposal };
   const observed = observe(fixture);
-  const current = await finishReport({ input, packet, observed });
+  const reportArgs = {
+    input,
+    packet,
+    readCurrent: () =>
+      Promise.resolve({ context: input, checkPlan: input.checks, checks: [] }),
+  };
+  const current = await finishReport({ ...reportArgs, observed });
   assert.equal(current.kind, "review");
-  assert.deepEqual(current.result, proposal);
+  assert.equal(current.result.verdict, "Changes requested");
+  assert.deepEqual(current.evidence.currentFindings, proposal.findings);
+  assert.ok(!JSON.stringify(current).includes(proposal.summary));
+  await verifyNativeReceipts(options, proposal);
 
   const before = await exerciseEdits(fixture, "before-call");
   const pending = await exerciseEdits(fixture, "pending");
   const currentJson = JSON.stringify(current);
   const postEdits = [
-    Reflect.set(observed.proposal, "verdict", "No blocking findings"),
+    Reflect.set(observed.proposal, "isReviewComplete", false),
     Reflect.set(observed.proposal, "summary", "Changed after report return."),
     Reflect.set(observed.proposal, "inputSha256", "0".repeat(64)),
     Reflect.set(observed, "proposal", alteredProposal(proposal)),
   ];
   const returnedStable = JSON.stringify(current) === currentJson;
-  current.result.summary = "Changed one detached report.";
+  current.result.verdict = "Inconclusive";
   const returnedDetached = observed.proposal.summary === proposal.summary;
 
   const forged = { ...observe(fixture), proposal: alteredProposal(proposal) };
-  const copied = await finishReport({ input, packet, observed: forged });
+  const copied = await finishReport({ ...reportArgs, observed: forged });
   await history.point(head, "pinned");
   const stale = await finishReport({
-    input,
-    packet,
+    ...reportArgs,
     observed: observe(fixture),
   });
 
@@ -99,7 +132,8 @@ export async function verifyReportObservation(
   );
   for (const result of [...before.reports, ...pending.reports]) {
     assert.equal(result.kind, "review");
-    assert.deepEqual(result.result, proposal);
+    assert.equal(result.result.verdict, "Changes requested");
+    assert.deepEqual(result.evidence.currentFindings, proposal.findings);
   }
   assert.ok(returnedStable && returnedDetached);
   assert.equal(copied.kind, "withheld");
@@ -110,6 +144,86 @@ export async function verifyReportObservation(
       stale.freshness.kind === "stale",
   );
   assert.ok(!Object.hasOwn(stale, "result"));
+}
+
+async function verifyNativeReceipts(
+  options: PrepareReviewInput,
+  proposal: Proposal,
+): Promise<void> {
+  const prepared = await prepareReview({
+    ...options,
+    checks: [{ name: handBackCheck, isRequired: true }],
+  });
+  assert.equal(prepared.kind, "prepared");
+  const { input } = prepared;
+  const encoded = serializeReview(input);
+  assert.equal(encoded.kind, "packet");
+  const { packet } = encoded;
+  const boundProposal = { ...proposal, inputSha256: packet.sha256 };
+  const raw = JSON.stringify(boundProposal, null, 2);
+  const event = recordNativeInvocation(packet, raw);
+  const observed = verifyNativeResult(event);
+  const args = { input, packet, observed };
+  const read = (nativeInvocation?: NativeInvocation) => () =>
+    Promise.resolve({
+      context: input,
+      checkPlan: input.checks,
+      checks: [],
+      nativeInvocation,
+    });
+
+  const exact = await finishReport({ ...args, readCurrent: read(event) });
+  assert.equal(exact.kind, "review");
+  assert.equal(exact.result.verdict, "Changes requested");
+  assert.equal(exact.evidence.checks.at(0)?.status, "passed");
+
+  const repeated = recordNativeInvocation(packet, raw);
+  assert.equal(
+    findNativeReply(repeated)?.check.detail,
+    findNativeReply(event)?.check.detail,
+  );
+  assert.notEqual(
+    findNativeReply(repeated)?.check.runId,
+    findNativeReply(event)?.check.runId,
+  );
+  const substituted = await finishReport({
+    ...args,
+    readCurrent: read(repeated),
+  });
+  const copied = await finishReport({
+    ...args,
+    readCurrent: read({ ...event }),
+  });
+  const missing = await finishReport({ ...args, readCurrent: read() });
+  const cleanReply = JSON.stringify(alteredProposal(boundProposal));
+  const detached = findNativeReply(event)?.check;
+  assert.ok(detached);
+  const replacement = await finishReport({
+    ...args,
+    observed: verifyObservedResult(cleanReply, packet, [detached]),
+    readCurrent: read(event),
+  });
+  const wrongEvent = recordNativeInvocation(packet, cleanReply);
+  const wrongReply = await finishReport({
+    ...args,
+    observed: verifyNativeResult(wrongEvent),
+    readCurrent: read(event),
+  });
+  const copiedForVerification = verifyNativeResult({ ...event });
+  assert.equal(copiedForVerification.kind, "rejected");
+  assert.equal(substituted.kind, "withheld");
+  assert.equal(copied.kind, "withheld");
+  assert.equal(missing.kind, "withheld");
+  assert.equal(replacement.kind, "withheld");
+  assert.equal(wrongReply.kind, "withheld");
+  log("native-invocation-binding", {
+    exact: toOutcome(exact),
+    substituted,
+    copied,
+    missing,
+    replacement,
+    wrongReply,
+  });
 }
 
 function observe({ packet, proposal }: ReviewFixture): VerifiedResult {
@@ -127,6 +241,8 @@ async function exerciseEdits(fixture: ReviewFixture, phase: Phase) {
     input,
     packet,
     observed,
+    readCurrent: () =>
+      Promise.resolve({ context: input, checkPlan: input.checks, checks: [] }),
   }));
   // The pending path starts finishReport in this continuation, then edits
   // synchronously before any promise continuation can process the result.
@@ -151,7 +267,7 @@ async function exerciseEdits(fixture: ReviewFixture, phase: Phase) {
 function alteredProposal(proposal: Proposal): Proposal {
   return {
     ...proposal,
-    verdict: "No blocking findings",
+    findings: [],
     summary: "Replaced the parsed proposal.",
   };
 }
@@ -161,7 +277,6 @@ function toOutcome(report: ReviewDisposition) {
     ? {
         kind: report.kind,
         verdict: report.result.verdict,
-        summary: report.result.summary,
         inputSha256: report.result.inputSha256,
       }
     : {

@@ -10,6 +10,7 @@ import {
   toReviewPrompt,
 } from "./reviewPacket.ts";
 import { finishReport, verifyObservedResult } from "./reviewReport.ts";
+import { toProofSettings } from "./reviewSettings.ts";
 
 function inputFor(route: ReviewRoute, requirement: string): ReviewInput {
   const base = parseCommitId("a".repeat(40));
@@ -28,16 +29,16 @@ function inputFor(route: ReviewRoute, requirement: string): ReviewInput {
       excludedLocalWork: { kind: "not-inspected" },
     },
     requirements: [requirement],
+    policySha256: "d".repeat(64),
+    checks: [],
     packVersion: "0.0.0",
     packDigest: "c".repeat(64),
     runtimeVersion: "offline fixture",
-    settings: {
+    settings: toProofSettings({
       route,
-      permissionMode: "dontAsk",
-      settingSources: "project",
-      reviewerTools: ["Glob", "Grep", "Read"],
-      hasSessionLimit: false,
-    },
+      hasSessionLimit: route === "explicit",
+      allowsParentAgent: false,
+    }),
     files: [],
   };
 }
@@ -80,22 +81,32 @@ test("a valid proposal still needs a registered preparation", async () => {
   const { packet } = encoded;
   const proposal = {
     inputSha256: packet.sha256,
-    verdict: "No blocking findings",
+    isReviewComplete: true,
+    findings: [],
     summary: "Observed report text.",
   };
   const observed = verifyObservedResult(JSON.stringify(proposal), packet);
   assert.equal(observed.kind, "verified");
-  const result = await finishReport({ input, packet, observed });
+  const result = await finishReport({
+    input,
+    packet,
+    observed,
+    readCurrent: () =>
+      Promise.resolve({ context: input, checkPlan: input.checks, checks: [] }),
+  });
   assert.equal(result.kind, "withheld");
   assert.match(result.reason, /registered review preparation/);
-  assert.ok(!JSON.stringify(result).includes(proposal.verdict));
+  assert.ok(!JSON.stringify(result).includes(proposal.summary));
 
   const mismatch = verifyObservedResult(
     JSON.stringify({ ...proposal, inputSha256: "f".repeat(64) }),
     packet,
   );
   const malformed = verifyObservedResult(
-    JSON.stringify({ inputSha256: packet.sha256, verdict: proposal.verdict }),
+    JSON.stringify({
+      inputSha256: packet.sha256,
+      verdict: "No blocking findings",
+    }),
     packet,
   );
   assert.equal(mismatch.kind, "rejected");
@@ -108,7 +119,8 @@ assert.equal(serialized.kind, "packet");
 const originalPacket = serialized.packet;
 const validProposal = {
   inputSha256: originalPacket.sha256,
-  verdict: "No blocking findings",
+  isReviewComplete: true,
+  findings: [],
   summary: "Observed report text.",
 };
 const verified = verifyObservedResult(
@@ -160,7 +172,7 @@ const mismatches = {
   "a digest other than the recomputed digest": {
     input: original,
     packet: { ...originalPacket, sha256: "f".repeat(64) },
-    reason: /digest/,
+    reason: /registered review preparation/,
   },
 };
 
@@ -172,12 +184,17 @@ for (const [description, { input, packet, reason }] of Object.entries(
       input,
       packet,
       observed: verified,
+      readCurrent: () =>
+        Promise.resolve({
+          context: input,
+          checkPlan: input.checks,
+          checks: [],
+        }),
     });
 
     assert.equal(result.kind, "withheld");
     assert.match(result.reason, reason);
     assert.ok(!Object.hasOwn(result, "repository"));
-    assert.ok(!JSON.stringify(result).includes(validProposal.verdict));
     assert.ok(!JSON.stringify(result).includes(validProposal.summary));
   });
 }

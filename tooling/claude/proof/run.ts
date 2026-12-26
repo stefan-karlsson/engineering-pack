@@ -5,12 +5,19 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { takeSnapshot } from "../../selection/testing/disposableFolder.ts";
 import { createHistory } from "../../selection/testing/history/createHistory.ts";
+import { handBackCheck } from "../nativeInvocation.ts";
 import { prepareReview } from "../prepareReview.ts";
 import { serializeReview } from "../reviewPacket.ts";
 import { finishReport } from "../reviewReport.ts";
 import { log } from "./endpoint.ts";
 import { exercise, version } from "./exercise.ts";
+import {
+  readProofAssets,
+  toProofCheckPlan,
+  toProofContext,
+} from "./proofContext.ts";
 import { verifyReportBinding } from "./reportBinding.ts";
+import { verifyReportEvidence } from "./reportEvidence.ts";
 import { verifyReportObservation } from "./reportObservation.ts";
 import { verifyReportSnapshots } from "./reportSnapshots.ts";
 import {
@@ -21,6 +28,7 @@ import {
   needsReviewer,
 } from "./scenario.ts";
 import { approveAssets, verifyFiles } from "./verifyAssets.ts";
+import { verifyNativeCoverage } from "./verifyNativeCoverage.ts";
 
 const requested = cases.find((name) => name === process.argv[2]);
 const untrustedText =
@@ -81,6 +89,10 @@ async function run(name: Case): Promise<void> {
     await verifyReportObservation(assets);
     return;
   }
+  if (name === "report-evidence") {
+    await verifyReportEvidence(assets);
+    return;
+  }
   const expectedFiles = new Map(assets.files);
   if (!needsReviewer(name)) {
     expectedFiles.delete("agents/code-reviewer.md");
@@ -100,7 +112,7 @@ async function run(name: Case): Promise<void> {
 
   if (["summary", "parent", "session"].includes(name)) {
     assert.equal(process.env.ALLOW_FIXTURE_COMMITS, undefined);
-    const observed = await exercise({ name, assets });
+    const { observed } = await exercise({ name, assets });
     assert.equal(observed.kind, "control");
     log("control", { result: observed.text });
     return;
@@ -149,6 +161,19 @@ async function run(name: Case): Promise<void> {
     );
   }
   const snapshot = await takeSnapshot(history.folder);
+  const context = toProofContext({
+    assets,
+    requirements:
+      name === "missing"
+        ? []
+        : name === "oversized"
+          ? ["\u0000é".repeat(14_000)]
+          : requirements,
+    runtimeVersion: version,
+    route: getRoute(name),
+    hasSessionLimit: hasSessionLimit(name),
+    allowsParentAgent: name === "combined",
+  });
   const review = await prepareReview({
     folder: history.folder,
     request: {
@@ -156,17 +181,8 @@ async function run(name: Case): Promise<void> {
       base,
       head: name === "ambiguous" ? "collision" : "refs/heads/review-fixture",
     },
-    requirements:
-      name === "missing"
-        ? []
-        : name === "oversized"
-          ? ["\u0000é".repeat(14_000)]
-          : requirements,
-    packVersion: assets.packVersion,
-    packDigest: assets.packDigest,
-    runtimeVersion: version,
-    route: getRoute(name),
-    hasSessionLimit: hasSessionLimit(name),
+    context,
+    checks: toProofCheckPlan(name),
   });
   if (
     name === "ambiguous" ||
@@ -216,7 +232,7 @@ async function run(name: Case): Promise<void> {
     sha256: packet.sha256,
     argumentBytes: packet.argumentBytes,
   });
-  const observed = await exercise({
+  const { observed, nativeInvocation } = await exercise({
     name,
     assets,
     review: {
@@ -236,11 +252,25 @@ async function run(name: Case): Promise<void> {
     before.delete(changedRef);
     assert.deepEqual(after, before);
   }
-  const report = await finishReport({
+  const reportRequest = {
     input: review.input,
     packet,
     observed,
-  });
+    readCurrent: async () => ({
+      context: toProofContext({
+        assets: await readProofAssets(expectedFiles),
+        requirements,
+        runtimeVersion: version,
+        route: getRoute(name),
+        hasSessionLimit: hasSessionLimit(name),
+        allowsParentAgent: name === "combined",
+      }),
+      checkPlan: toProofCheckPlan(name),
+      checks: [],
+      nativeInvocation,
+    }),
+  } satisfies Parameters<typeof finishReport>[0];
+  const report = await finishReport(reportRequest);
   const shouldWithhold = [
     "stale",
     "mismatched-result",
@@ -253,5 +283,35 @@ async function run(name: Case): Promise<void> {
   if (name === "stale") {
     assert.ok("freshness" in report && report.freshness.kind === "stale");
   }
+  if (report.kind === "review") {
+    const transcript = report.evidence.checks.find(
+      ({ name }) => name === handBackCheck,
+    );
+    assert.equal(transcript?.status, "passed");
+    assert.equal(transcript?.recorded?.runId, transcript?.current?.runId);
+  }
+  if (
+    name === "direct" ||
+    name === "direct-session" ||
+    name === "collision" ||
+    name === "mismatched-result" ||
+    name === "changed-role"
+  ) {
+    assert.equal(report.kind, "withheld");
+    assert.match(
+      report.reason,
+      /repeat the verified delegated route|Restage the approved files|Restore the approved staged|Repeat the selected comparison/i,
+    );
+  }
   log("report", report);
+  if (name === "clean" || name === "defective") {
+    const hasBlocker = name === "defective";
+    assert.equal(report.kind, "review");
+    assert.equal(
+      report.result.verdict,
+      hasBlocker ? "Changes requested" : "No blocking findings",
+    );
+    await verifyNativeCoverage({ request: reportRequest, hasBlocker });
+    assert.deepEqual(await takeSnapshot(history.folder), snapshot);
+  }
 }

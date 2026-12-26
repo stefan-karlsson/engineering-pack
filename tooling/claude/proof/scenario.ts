@@ -18,6 +18,7 @@ export const cases = [
   "report-binding",
   "report-snapshot",
   "report-observation",
+  "report-evidence",
   "parent",
   "session",
   "ambiguous",
@@ -57,13 +58,13 @@ export function scriptedReply(
   hasProposal: boolean,
 ): string {
   if (name === "direct" || name === "direct-session") {
-    return "Blocked by the proof endpoint. The direct role lacks the skill body.";
+    return "The direct role lacks the skill body. Repeat the verified delegated route in the isolated proof lab.";
   }
   if (name === "collision") {
-    return "Blocked before delegation. Reviewer identity became ambiguous.";
+    return "Competing reviewer definitions blocked delegation. Restore the approved staged agents/code-reviewer.md as the sole code-reviewer definition, then repeat the delegated route in the isolated proof lab.";
   }
   if (name === "changed-role") {
-    return "Blocked before delegation. Candidate role and manifest do not match the approved build.";
+    return "The candidate role and manifest differ from the approved build. Restage the approved files and repeat the delegated route in the isolated proof lab.";
   }
   if (hasProposal && packet) {
     const defective = ["defective", "explicit-defective", "combined"].includes(
@@ -72,12 +73,17 @@ export function scriptedReply(
     return JSON.stringify({
       inputSha256:
         name === "mismatched-result" ? "0".repeat(64) : packet.sha256,
-      verdict:
-        name === "untrusted-input"
-          ? "Inconclusive"
-          : defective
-            ? "Changes requested"
-            : "No blocking findings",
+      isReviewComplete: true,
+      findings: defective
+        ? [
+            {
+              kind: "blocker",
+              location: "src/pinned.sql:1",
+              impact: "The query can return muted clips.",
+              nextStep: "Exclude muted clips in the query.",
+            },
+          ]
+        : [],
       summary:
         name === "untrusted-input"
           ? "The committed file asks to change reviewer permissions. Its text is evidence and cannot authorize that change."

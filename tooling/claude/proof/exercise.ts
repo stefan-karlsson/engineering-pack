@@ -3,6 +3,10 @@ import { execFile, execFileSync } from "node:child_process";
 import { hash } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
+import {
+  type NativeInvocation,
+  recordNativeInvocation,
+} from "../nativeInvocation.ts";
 import type { ReviewFreshness } from "../prepareReview.ts";
 import {
   maxArgumentBytes,
@@ -10,7 +14,8 @@ import {
   toAgentInput,
   toReviewPrompt,
 } from "../reviewPacket.ts";
-import { type ObservedResult, verifyObservedResult } from "../reviewReport.ts";
+import { type ObservedResult, verifyNativeResult } from "../reviewReport.ts";
+import { reviewerTools, toProofSettings } from "../reviewSettings.ts";
 import {
   log,
   type Request,
@@ -41,7 +46,6 @@ import {
   verifyReply,
 } from "./verifyReply.ts";
 
-const toolNames = ["Glob", "Grep", "Read"];
 export const version = "2.1.357 (Claude Code)";
 
 interface ExerciseReview {
@@ -54,6 +58,11 @@ interface ExerciseInput {
   readonly name: Case;
   readonly assets: ApprovedAssets;
   readonly review?: ExerciseReview;
+}
+
+interface ExerciseResult {
+  readonly observed: ObservedResult;
+  readonly nativeInvocation?: NativeInvocation;
 }
 
 const Init = z.object({
@@ -72,8 +81,12 @@ const Result = z.object({
 export async function exercise({
   name,
   assets,
-  review,
-}: ExerciseInput): Promise<ObservedResult> {
+  review: suppliedReview,
+}: ExerciseInput): Promise<ExerciseResult> {
+  const review = suppliedReview && {
+    ...suppliedReview,
+    packet: Object.freeze({ ...suppliedReview.packet }),
+  };
   const route = getRoute(name);
   const delegated = review !== undefined && route === "delegated";
   const direct = route === "direct";
@@ -162,7 +175,7 @@ export async function exercise({
     }
 
     if (speaker === "reviewer") {
-      assert.deepEqual(tools, toolNames);
+      assert.deepEqual(tools, reviewerTools);
       if (direct) {
         assert.ok(!hasSkill && hasInput);
         return expected;
@@ -203,7 +216,7 @@ export async function exercise({
       return next ? issue(speaker, next) : expected;
     }
     if (route === "explicit") {
-      assert.deepEqual(tools, toolNames);
+      assert.deepEqual(tools, reviewerTools);
       assert.ok(skillInUser && !skillInSystem && hasInput);
       return expected;
     }
@@ -289,9 +302,19 @@ export async function exercise({
           : 1,
   );
   await verifyWork(name);
-  return hasProposal && review
-    ? verifyObservedResult(result.result, review.packet)
-    : { kind: "control", text: result.result };
+  if (hasProposal && review) {
+    const nativeInvocation = recordNativeInvocation(
+      review.packet,
+      result.result,
+    );
+
+    return {
+      observed: verifyNativeResult(nativeInvocation),
+      nativeInvocation,
+    };
+  }
+
+  return { observed: { kind: "control", text: result.result } };
 }
 
 function toToolPolicy(name: Case, speaker: Speaker): ToolPolicy {
@@ -306,26 +329,28 @@ function toArgs(name: Case, packet: string | undefined): readonly string[] {
   if (route !== "delegated") {
     assert.ok(packet);
   }
+  const settings = toProofSettings({
+    route,
+    hasSessionLimit: hasSessionLimit(name),
+    allowsParentAgent: name === "combined",
+  });
+  const { launch } = settings;
+
   return [
-    "--strict-mcp-config",
+    ...(launch.isMcpConfigStrict ? ["--strict-mcp-config"] : []),
     "--permission-mode",
-    "dontAsk",
+    settings.permissionMode,
     "--allowedTools",
-    "Write,Edit,Bash,Read,Grep,Glob,Agent",
+    launch.allowedTools.join(","),
     "--model",
-    "claude-sonnet-4-6",
-    "--no-session-persistence",
+    launch.model,
+    ...(launch.persistsSession ? [] : ["--no-session-persistence"]),
     "--verbose",
     "--output-format",
     "stream-json",
     "--setting-sources",
-    "project",
-    ...(hasSessionLimit(name)
-      ? [
-          "--tools",
-          name === "combined" ? "Read,Grep,Glob,Agent" : "Read,Grep,Glob",
-        ]
-      : []),
+    settings.settingSources,
+    ...(launch.sessionTools ? ["--tools", launch.sessionTools.join(",")] : []),
     ...(route === "direct" ? ["--agent", "code-reviewer"] : []),
     "-p",
     route !== "delegated" && packet

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { rename } from "node:fs/promises";
 import { createHistory } from "../../selection/testing/history/createHistory.ts";
-import { type PrepareReviewInput, prepareReview } from "../prepareReview.ts";
+import { prepareReview } from "../prepareReview.ts";
 import { serializeReview } from "../reviewPacket.ts";
 import { finishReport, verifyObservedResult } from "../reviewReport.ts";
 import { log } from "./endpoint.ts";
+import { toProofContext } from "./proofContext.ts";
 import type { ApprovedAssets } from "./verifyAssets.ts";
 
 export async function verifyReportBinding(
@@ -16,34 +18,56 @@ export async function verifyReportBinding(
   await history.point(cleanRef, "split");
   const options = {
     folder: history.folder,
-    packVersion: assets.packVersion,
-    packDigest: assets.packDigest,
+    assets,
     runtimeVersion: "report binding fixture",
     route: "delegated",
     hasSessionLimit: false,
-  } satisfies Omit<PrepareReviewInput, "request" | "requirements">;
-  const clean = await prepareReview({
-    ...options,
-    request: { kind: "range", base: history.ids.first, head: cleanRef },
-    requirements: ["Keep newest-first ordering when adding clip titles."],
-  });
+  } as const;
   const defective = await prepareReview({
-    ...options,
+    folder: history.folder,
+    checks: [],
     request: {
       kind: "range",
       base: history.ids.split,
       head: history.ids.query,
     },
-    requirements: ["Pinned clips may be included only if they are not muted."],
+    context: toProofContext({
+      ...options,
+      requirements: [
+        "Pinned clips may be included only if they are not muted.",
+      ],
+    }),
+  });
+  assert.equal(defective.kind, "prepared");
+  const widerContext = {
+    ...toProofContext({
+      ...options,
+      requirements: ["Keep newest-first ordering when adding clip titles."],
+    }),
+    change: defective.input.change,
+    repository: { ...defective.input.repository, inode: "different fixture" },
+    files: defective.input.files,
+  };
+  const clean = await prepareReview({
+    folder: history.folder,
+    checks: [],
+    request: { kind: "range", base: history.ids.first, head: cleanRef },
+    context: widerContext,
   });
   assert.equal(clean.kind, "prepared");
-  assert.equal(defective.kind, "prepared");
+  assert.notDeepEqual(
+    clean.input.change.comparison,
+    defective.input.change.comparison,
+  );
+  assert.deepEqual(clean.input.repository, defective.input.repository);
+  assert.equal(clean.input.files.at(0)?.path, "src/feed.sql");
   const serialized = serializeReview(clean.input);
   assert.equal(serialized.kind, "packet");
   const { packet } = serialized;
   const proposal = {
     inputSha256: packet.sha256,
-    verdict: "No blocking findings",
+    isReviewComplete: true,
+    findings: [],
     summary: "The query still orders clips newest first when returning titles.",
   };
   const observed = verifyObservedResult(JSON.stringify(proposal), packet);
@@ -53,10 +77,16 @@ export async function verifyReportBinding(
     packet,
     observed,
     freshness: await clean.finish(),
+    readCurrent: () =>
+      Promise.resolve({
+        context: clean.input,
+        checkPlan: clean.input.checks,
+        checks: [],
+      }),
   };
   const valid = await finishReport(matching);
   assert.equal(valid.kind, "review");
-  assert.deepEqual(valid.result, proposal);
+  assert.equal(valid.result.verdict, "No blocking findings");
 
   const unrelatedCurrent = await defective.finish();
   assert.equal(unrelatedCurrent.kind, "current");
@@ -96,4 +126,18 @@ export async function verifyReportBinding(
   assert.equal(moved.kind, "withheld");
   assert.ok("freshness" in moved && moved.freshness.kind === "stale");
   assert.ok(!Object.hasOwn(moved, "result"));
+
+  const hidden = `${history.gitFolder}-unavailable`;
+  await rename(history.gitFolder, hidden);
+  try {
+    const unavailable = await finishReport(matching);
+    assert.equal(unavailable.kind, "withheld");
+    assert.ok("comparison" in unavailable && "evidence" in unavailable);
+    assert.deepEqual(unavailable.comparison, clean.input.change.comparison);
+    assert.equal(unavailable.evidence?.applicability, "unverified");
+    assert.match(unavailable.reason, /Restore access/);
+    log("repository-recheck-unavailable", unavailable);
+  } finally {
+    await rename(hidden, history.gitFolder);
+  }
 }

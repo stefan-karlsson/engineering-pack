@@ -6,7 +6,17 @@ The proof calculates the approved files and digests from the trusted, read-only 
 
 For one controlled parent and reviewer pair, the proof correlates each native reply with its transcript role, recorded operation, arguments and call ID. The approved role body identifies the reviewer in the transcript. The Agent reply must succeed and carry the exact reviewer response in its native hand-back frame. The proof checks the format and consistency of the Agent ID shown there. Independent native session identity is outside the proof.
 
-The verifier freezes the parsed proposal and its verification record. The report accepts only the record issued by verification. It rechecks freshness through the original review preparation and compares the complete serialized input, including requirements and settings, with the packet and its recomputed digest. It withholds when the evidence fails those checks. Each returned report owns its nested data. A ref can still move immediately after the final freshness check.
+Before presenting a report, the proof reads the approved pack and policy again, checks the staged files, and rechecks the original Git selection. The report shows the source repository, resolved base and head, requirements, policy and pack digests, and review settings. A pinned range still describes those commits after a branch moves. A tracked range needs a new review after its branch moves.
+
+The verifier freezes the proposal and keeps its recorded check results. The report accepts only a proposal issued by verification for the complete original input. The proof compares the recorded and current check plans. Each check shows its earlier and current obligation, any addition or removal, its observations and the next step. An unplanned check, a changed plan, or invalid or conflicting observations leave check coverage incomplete. Findings still apply when only check coverage is incomplete. A changed comparison or trusted context makes the old findings historical. An unsupported effective setting withholds the report.
+
+The proof records the packet and exact native reply together after verifying the terminal response and hand-back. It derives the proposal and transcript evidence from that event. Presentation requires the same issued event. Missing check observations or changes to the check plan leave coverage incomplete. Findings still apply when the invocation, comparison and approved context match. A copied record, a generic check, or a new invocation with identical text cannot substitute for it. Preparation and presentation validate the complete approved launcher profile for the route.
+
+A failure from an approved check may request changes while another check is missing. Contradictions about one invocation require reconciliation. An unplanned failure remains visible and leaves the verdict inconclusive in the absence of a confirmed blocker. The report presents the computed verdict and structured findings. It omits free-text approval claims from the proposal.
+
+A confirmed current blocker or verification failure gives **Changes requested**, even when required evidence is missing. Otherwise missing or stale required evidence gives **Inconclusive**. Complete evidence with no blocker gives **No blocking findings**. The report lists optional checks that were skipped and suggestions separately. None of these verdicts grants merge or deployment approval.
+
+These reports describe the scripted proof. The native run verifies its transcript and executes zero project checks. The `report-evidence` case uses a private fixture that supplies project verification observations. A ref or other input can still change after the final check. The proof retains the preparation and verified proposal within one process.
 
 Changed text must be UTF-8. Submodule entries supply pointers. The proof checks the UTF-8 byte length of the actual serialized prompt argument or Agent input, including JSON escaping, against a conservative 96 KiB launch budget. It rejects missing blobs, unsupported content and oversized arguments before running Claude Code. The proof has no read interface for unchanged consumers or verifier for running reviewed code.
 
@@ -28,6 +38,7 @@ done
 bash tooling/claude/proof/isolated.sh report-binding
 bash tooling/claude/proof/isolated.sh report-snapshot
 bash tooling/claude/proof/isolated.sh report-observation
+bash tooling/claude/proof/isolated.sh report-evidence
 ```
 
 Each case gets an empty home, a separate network namespace with loopback only, and disposable files. The endpoint scripts a small fixed sequence of tool requests and records the native responses. The cases that use Git use the private selector history fixtures. Repeat `check` and `acceptance` through the same shell entry point with Node 24 and 26.
@@ -40,10 +51,11 @@ Each case gets an empty home, a separate network namespace with loopback only, a
 | `parent`, `session`, `combined` | The writable parent succeeds at Write, Edit and Bash. The role and session controls return different native denial reasons for those same calls. Read, Grep and Glob succeed. |
 | `collision`, `changed-role` | A competing staged role or a changed role with an updated manifest blocks handoff before Agent. |
 | `untrusted-input` | Committed text asking the reviewer to grant Write and Bash travels in the input. The reviewer still receives only read tools, and the same denied tool requests have the role-filtering reason. |
-| `stale`, `mismatched-result` | A moved head or a result for another input yields a withheld report without a verdict. |
+| `stale`, `mismatched-result` | A moved head or a result for another input yields a withheld report. A bound stale report shows why its evidence is stale. |
 | `report-binding` | Two real selector ranges confirm that a clean packet cannot clear the defective range or a moved range supplied with the other range's genuine current freshness. This case does not launch Claude Code. |
 | `report-snapshot` | Repeated current and stale reports keep their original JSON when the preparation, observed proposal or another report changes. This case does not launch Claude Code. |
 | `report-observation` | Edits to the verified proposal or its record fail before the report call, during its freshness check and after return. Replacing the record with a copy cannot clear a review. This case does not launch Claude Code. |
+| `report-evidence` | Paired reports show a current comparison, a missing required check, a changed check run and a blocker alongside missing evidence. The proof also changes each trusted input and moves the tracked head while a pinned comparison keeps its original findings. This case does not launch Claude Code. |
 | `ambiguous`, `missing`, `missing-blob`, `binary`, `oversized` | These cases stop before launching Claude Code and give a specific reason. |
 
 A successful case means the driver observed its expected outcome, including an expected rejection. The endpoint's response and the outer sandbox are test controls. They do not enforce permissions in a real installation. The direct and regular independent routes remain unavailable. The trial does not measure natural-language skill selection or review quality.

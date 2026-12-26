@@ -6,6 +6,7 @@ import { prepareReview } from "../prepareReview.ts";
 import { serializeReview } from "../reviewPacket.ts";
 import { finishReport, verifyObservedResult } from "../reviewReport.ts";
 import { log } from "./endpoint.ts";
+import { toProofContext } from "./proofContext.ts";
 import type { ApprovedAssets } from "./verifyAssets.ts";
 
 export async function verifyReportSnapshots(
@@ -31,12 +32,16 @@ export async function verifyReportSnapshots(
       isLimitedToCommits: true,
       observedLocalWork: { staged: [], unstaged: [], untracked: ["draft.md"] },
     },
-    requirements: ["Pinned clips may be included only if they are not muted."],
-    packVersion: assets.packVersion,
-    packDigest: assets.packDigest,
-    runtimeVersion: "report snapshot fixture",
-    route: "delegated",
-    hasSessionLimit: false,
+    checks: [],
+    context: toProofContext({
+      assets,
+      requirements: [
+        "Pinned clips may be included only if they are not muted.",
+      ],
+      runtimeVersion: "report regression fixture",
+      route: "delegated",
+      hasSessionLimit: false,
+    }),
   });
   assert.equal(preparation.kind, "prepared");
   const { input } = preparation;
@@ -46,13 +51,27 @@ export async function verifyReportSnapshots(
   const observed = verifyObservedResult(
     JSON.stringify({
       inputSha256: packet.sha256,
-      verdict: "Changes requested",
+      isReviewComplete: true,
+      findings: [
+        {
+          kind: "blocker",
+          location: "src/pinned.sql:1",
+          impact: "The query can return muted clips.",
+          nextStep: "Exclude muted clips in the query.",
+        },
+      ],
       summary: "Require the mute exclusion in the query.",
     }),
     packet,
   );
   assert.equal(observed.kind, "verified");
-  const args = { input, packet, observed };
+  const args = {
+    input,
+    packet,
+    observed,
+    readCurrent: () =>
+      Promise.resolve({ context: input, checkPlan: input.checks, checks: [] }),
+  };
   const review = await finishReport(args);
   const repeatedReview = await finishReport(args);
   assert.equal(review.kind, "review");
@@ -81,7 +100,7 @@ export async function verifyReportSnapshots(
 
   const proposalJson = JSON.stringify(observed);
   assert.equal(
-    Reflect.set(observed.proposal, "verdict", "No blocking findings"),
+    Reflect.set(observed.proposal, "isReviewComplete", false),
     false,
   );
   assert.equal(
@@ -112,7 +131,7 @@ export async function verifyReportSnapshots(
   const observedJson = JSON.stringify(observed);
 
   // Modify the first reports and compare the other reports and original inputs.
-  review.result.summary = "Changed one retained report.";
+  review.result.verdict = "Inconclusive";
   assert.ok(Reflect.set(review.coverage.committedFiles, "0", "other.sql"));
   assert.ok(Reflect.set(review.limitations, "0", "Changed one limitation."));
   assert.ok(

@@ -39,7 +39,7 @@ case "$scenario" in
     fixture=(--setenv ALLOW_FIXTURE_COMMITS yes)
     command=(--chdir /project -- pnpm acceptance)
     ;;
-  explicit|explicit-defective|clean|defective|direct|direct-session|combined|collision|changed-role|untrusted-input|stale|mismatched-result|report-binding|report-snapshot|report-observation|ambiguous|missing|missing-blob|binary|oversized)
+  explicit|explicit-defective|clean|defective|direct|direct-session|combined|collision|changed-role|untrusted-input|stale|mismatched-result|report-binding|report-snapshot|report-observation|report-evidence|ambiguous|missing|missing-blob|binary|oversized)
     fixture=(--setenv ALLOW_FIXTURE_COMMITS yes)
     ;;
   summary|parent|session)
@@ -61,7 +61,7 @@ esac
   --setenv CLAUDE_CONFIG_DIR /home/test/.claude --setenv XDG_CONFIG_HOME /home/test/.config \
   --setenv XDG_CACHE_HOME /home/test/.cache --setenv XDG_DATA_HOME /home/test/.local/share \
   --setenv XDG_STATE_HOME /home/test/.local/state --setenv CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC 1 \
-  --setenv COREPACK_ENABLE_NETWORK 0 \
+  --setenv COREPACK_ENABLE_NETWORK 0 --setenv COREPACK_ENABLE_AUTO_INSTALL 0 \
   --setenv pnpm_config_verify_deps_before_run false --setenv npm_config_offline true \
   --setenv DISABLE_AUTOUPDATER 1 --setenv DISABLE_TELEMETRY 1 --setenv CLAUDE_CODE_DISABLE_AUTO_MEMORY 1 \
   --setenv CLAUDE_CODE_DISABLE_1M_CONTEXT 1 "${fixture[@]}" "${command[@]}"

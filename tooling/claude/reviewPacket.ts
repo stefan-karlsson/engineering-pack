@@ -15,6 +15,18 @@ export type PacketOutcome =
 export const maxArgumentBytes = 96 * 1024;
 
 export function serializeReview(input: ReviewInput): PacketOutcome {
+  try {
+    return encodeReview(input);
+  } catch {
+    return {
+      kind: "blocked",
+      reason:
+        "The review input could not be serialized. Prepare a new review from the trusted comparison.",
+    };
+  }
+}
+
+function encodeReview(input: ReviewInput): PacketOutcome {
   const text = JSON.stringify(input);
   const launch =
     input.settings.route === "delegated"
