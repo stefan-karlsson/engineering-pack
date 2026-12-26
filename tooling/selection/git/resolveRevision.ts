@@ -36,7 +36,14 @@ export async function resolveRevision(
 ): Promise<readonly ResolvedRevision[]> {
   const { name, steps } = revision;
   if (name === "HEAD") {
-    const ref = (await findCurrentBranch(git)) ?? name;
+    const branch = await findCurrentBranch(git);
+    // HEAD can point to a ref that is refused by name. A later check, which
+    // uses that name, could never find it again.
+    if (branch !== undefined && listPossibleRefs(branch).length === 0) {
+      return [];
+    }
+
+    const ref = branch ?? name;
     const tip = await findTip(git, ref);
 
     return tip === undefined

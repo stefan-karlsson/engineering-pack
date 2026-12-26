@@ -409,6 +409,9 @@ test("text that is not one plain revision is refused", async () => {
     "main@{1}",
     "main^{tree}",
     "main\nv1",
+    "main\tv1",
+    "main\u007f",
+    "-\u2028main",
     "main v1",
     // Half a surrogate pair, which would reach Git as another character.
     "main\ud800",

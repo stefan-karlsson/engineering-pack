@@ -84,4 +84,4 @@ Add a test beside the code when you add a rule: one case that passes and one tha
 
 ## Send the change
 
-Explain in the pull request what changes for the person who uses the skill. New material must be yours to license under Apache-2.0, or be listed in [PROVENANCE.md](PROVENANCE.md) with its origin and licence. A maintainer reviews every change and approves every release.
+Explain in the pull request what changes for the person who uses the skill. New material must be yours to license under Apache-2.0, or be listed in [PROVENANCE.md](PROVENANCE.md) with its origin and licence. Every change gets an independent review. A human maintainer approves every release.

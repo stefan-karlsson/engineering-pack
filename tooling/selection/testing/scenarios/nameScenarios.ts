@@ -11,6 +11,7 @@ import {
   type Scenario,
   select,
   selectChangeIn,
+  toKinds,
 } from "./Scenario.ts";
 
 const reservedNames = [
@@ -69,6 +70,9 @@ export const nameScenarios: readonly Scenario[] = [
           "refs/notes/commits": "unknown-revision",
         },
       );
+
+      history.git("symbolic-ref", "HEAD", "refs/stash");
+      assert.equal(await findMeaning(history, "HEAD"), "unknown-revision");
     },
   },
   {
@@ -218,6 +222,70 @@ export const nameScenarios: readonly Scenario[] = [
         { kind: "current" },
       );
       assert.equal(await findMeaning(history, "pinned-clips"), ids.pinned);
+    },
+  },
+  {
+    name: "a branch with an unusual but valid name is current until it moves",
+    run: async (history) => {
+      const { ids, folder, gitFolder, repository } = history;
+      // Two line separators and two control characters outside ASCII.
+      for (const character of ["\u2028", "\u2029", "\u0085", "\u009f"]) {
+        const name = `${character}clips`;
+        const head = `refs/heads/${name}`;
+        const target = `refs/remotes/origin/${character}main`;
+        await history.point(head, "pinned");
+        await history.point(target, "main");
+        await writeInside(gitFolder, "HEAD", `ref: ${head}\n`);
+        await writeInside(
+          gitFolder,
+          "refs/remotes/origin/HEAD",
+          `ref: ${target}\n`,
+        );
+        // Control: Git accepts both names.
+        assert.equal(
+          readControl({
+            folder,
+            parameters: ["rev-parse", "HEAD", "origin/HEAD"],
+          }),
+          `${ids.pinned}\n${ids.main}\n`,
+        );
+
+        const changes = [
+          // Works out the head and the target from the two names.
+          await selectChangeIn(history, committedBranch),
+          await selectChangeIn(history, {
+            kind: "range",
+            base: `${head}~2`,
+            head: "HEAD",
+          }),
+        ];
+        const check = () =>
+          Promise.all(
+            changes.map(async (change) =>
+              toKinds(await checkFreshness({ change, repository })),
+            ),
+          );
+        const unmoved = await check();
+        await history.point(target, "nextMain");
+        const targetMoved = await check();
+        await history.point(target, "main");
+        await history.point(head, "nextPinned");
+        const headMoved = await check();
+
+        assert.deepEqual(
+          changes.map(({ comparison }) => comparison),
+          changes.map(() => ({ base: ids.split, head: ids.pinned })),
+        );
+        assert.deepEqual(
+          { unmoved, targetMoved, headMoved },
+          {
+            unmoved: [["current"], ["current"]],
+            targetMoved: [["moved"], ["current"]],
+            headMoved: [["moved"], ["moved", "moved"]],
+          },
+        );
+        assert.equal(await findMeaning(history, name), ids.nextPinned);
+      }
     },
   },
   {

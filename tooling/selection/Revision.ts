@@ -7,15 +7,18 @@ export interface Revision {
   readonly steps: string;
 }
 
-/** Like Git, this refuses an ordinary space but not a no-break space. */
+/**
+ * Like Git, this refuses an ordinary space and the control characters of ASCII.
+ * Every other space, control character or line separator can be in a name.
+ */
 const revisionPattern =
-  /^(?<name>[^ \p{Cc}~^:?*[\\-][^ \p{Cc}~^:?*[\\]*)(?<steps>(?:[~^]\d*)*)$/u;
+  /^(?!-)(?<name>[^ [\p{Cc}&&\p{ASCII}]~^:?*\[\\]+)(?<steps>(?:[~^]\d*)*)$/v;
 
 /** Names that Git uses for its own work, such as `FETCH_HEAD`. */
 const reservedName =
   /^(?:[A-Z_]+_HEAD|AUTO_MERGE|MERGE_AUTOSTASH|BISECT_EXPECTED_REV|NOTES_MERGE_(?:PARTIAL|REF))$/;
 
-const supportedRef = /^refs\/(?:heads|remotes|tags)\/./;
+const supportedRef = /^refs\/(?:heads|remotes|tags)\/./s;
 
 /**
  * Returns undefined for text that is not one plain revision: an option such as

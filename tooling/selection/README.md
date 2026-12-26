@@ -74,13 +74,13 @@ There is no patch text on purpose. An uncommitted `.gitattributes` file can make
 
 - A name can be a branch, a remote branch, a tag, `HEAD`, or a full or short commit id, with steps back such as `main~2`.
 - A name with several meanings is a question. A full ref name such as `refs/heads/main`, or a full commit id, settles it.
-- Names that Git moves on its own, such as `FETCH_HEAD`, are refused, also when a branch has the same name. Other refs, such as `refs/stash`, are unknown.
+- Names that Git moves on its own, such as `FETCH_HEAD`, are refused, also when a branch has the same name. Other refs, such as `refs/stash`, are unknown, also when `HEAD` points to one.
 
 **Names that are not text**
 
 - Git stores the names of files and branches as bytes. A name that is not valid UTF-8 stops the selection with an error that shows its bytes, such as `"name-\x80"`. Showing it as text would make different names look the same.
-- One such file name in a comparison is enough to stop it. So is such a name on the checked-out branch, a default branch or a merge setting. Other branches do not get in the way.
-- Every name that is valid UTF-8 is kept exactly. This says nothing about what is in a file.
+- One such file name in a comparison is enough to stop it. So is such a name on the checked-out branch, a default branch or a merge setting, when the request uses it. Other branches do not get in the way.
+- Every name that is valid UTF-8 is kept exactly. A branch can have any name that Git accepts, line separators included. This says nothing about what is in a file.
 
 **Nothing to review.** The same commit on both sides is a question. Two different commits with the same files are selected, with a note that no file changed.
 
