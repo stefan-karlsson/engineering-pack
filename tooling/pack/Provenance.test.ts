@@ -21,6 +21,14 @@ const accepted = {
   "a full record": valid,
   "a version before release": { ...valid, version: "1.0.0-draft.1" },
   "several files": { ...valid, files: [file, file] },
+  "a Codex repository skill": {
+    ...valid,
+    files: [{ ...file, path: "codex/.agents/skills/review-change/SKILL.md" }],
+  },
+  "a Codex review launcher": {
+    ...valid,
+    files: [{ ...file, path: "codex/.codex/review-change.sh" }],
+  },
   "Claude Code skill and proof role": {
     ...valid,
     files: [
@@ -45,6 +53,10 @@ const rejected = {
   "a role in the Claude Code skills distribution": {
     ...valid,
     files: [{ ...file, path: "claude/.claude/agents/code-reviewer.md" }],
+  },
+  "a Codex project configuration": {
+    ...valid,
+    files: [{ ...file, path: "codex/.codex/config.toml" }],
   },
   "a short digest": { ...valid, files: [{ ...file, sha256: "0f" }] },
   "a digest in capitals": {

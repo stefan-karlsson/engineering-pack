@@ -1,0 +1,228 @@
+import { Buffer } from "node:buffer";
+import { hash } from "node:crypto";
+import { realpath, stat } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { type ReviewFile, readChanges } from "../claude/readChanges.ts";
+import { CheckPlan, Digest } from "../claude/reviewContext.ts";
+import type { ReviewCheck } from "../review/assessEvidence.ts";
+import { createGitQuestions, toLine } from "../selection/git/GitQuestions.ts";
+import {
+  type ChangedFile,
+  type ChangeRequest,
+  checkFreshness,
+  createGitRepository,
+  type Repository,
+  type SelectedChange,
+  selectChange,
+} from "../selection/index.ts";
+
+export { isolationStop } from "../pack/assembleCodexPack.ts";
+
+const Approval = z.strictObject({
+  requirements: z.array(z.string().trim().min(1)).min(1),
+  policySha256: Digest,
+  packVersion: z.string().min(1),
+  packDigest: Digest,
+  runtimeVersion: z.string().min(1),
+  checks: CheckPlan,
+});
+
+export type Approval = z.input<typeof Approval>;
+
+interface ReviewRepository {
+  readonly repository: Repository;
+  readonly identify: () => Promise<RepositoryIdentity>;
+  readonly readFiles: (
+    files: readonly ChangedFile[],
+  ) => Promise<readonly ReviewFile[]>;
+}
+
+export function prepareInput(
+  folder: string,
+  request: ChangeRequest,
+  approved: unknown,
+) {
+  return prepareFromRepository(
+    {
+      repository: createGitRepository(folder),
+      identify: () => identifyRepository(folder),
+      readFiles: (files) => readChanges(folder, files),
+    },
+    request,
+    approved,
+  );
+}
+
+export async function prepareFromRepository(
+  { repository, identify, readFiles }: ReviewRepository,
+  request: ChangeRequest,
+  approved: unknown,
+) {
+  const approval = Approval.safeParse(approved);
+  if (!approval.success) {
+    return {
+      kind: "blocked",
+      reason:
+        "Supply approved requirements, policy and pack identity, and a distinct check plan before review.",
+    } as const;
+  }
+  try {
+    const savedRequest = structuredClone(request);
+    const identity = structuredClone(await identify());
+    const selected = await selectChange({
+      repository,
+      request: savedRequest,
+    });
+    const change = structuredClone(selected);
+    if (change.kind === "clarification") {
+      return change;
+    }
+
+    const files = structuredClone(
+      await readFiles(structuredClone(change.changedFiles)),
+    );
+    const input: ReviewSnapshot = {
+      repository: identity,
+      comparison: change.comparison,
+      comparisonKind: change.revisions.every(
+        ({ resolved }) => resolved.kind === "pinned",
+      )
+        ? ("pinned" as const)
+        : ("tracked" as const),
+      excludedLocalWork: change.excludedLocalWork,
+      changedEntries: change.changedFiles,
+      files,
+      ...approval.data,
+    };
+    const finish = async () => {
+      try {
+        const current = await identify();
+        if (!isDeepStrictEqual(identity, current)) {
+          return "unverified" as const;
+        }
+        const pinned = await selectChange({
+          repository,
+          request: { kind: "range", ...change.comparison },
+        });
+        if (
+          pinned.kind !== "selected" ||
+          !isDeepStrictEqual(pinned.changedFiles, change.changedFiles) ||
+          !isDeepStrictEqual(await readFiles(pinned.changedFiles), files)
+        ) {
+          return "unverified" as const;
+        }
+        return (await checkFreshness({ repository, change })).kind;
+      } catch {
+        return "unverified" as const;
+      }
+    };
+    if ((await finish()) !== "current") {
+      return {
+        kind: "blocked",
+        reason:
+          "Restore the trusted repository and select the comparison again.",
+      } as const;
+    }
+    return issuePreparation(input, finish);
+  } catch {
+    return {
+      kind: "blocked",
+      reason:
+        "Restore access to the trusted repository and committed text, or select a smaller textual change.",
+    } as const;
+  }
+}
+
+export function readApproval(approved: unknown) {
+  return Approval.safeParse(approved);
+}
+
+async function identifyRepository(folder: string) {
+  const git = createGitQuestions({ folder, timeLimit: 30_000 });
+  const directory = toLine(await git.ask("rev-parse", "--absolute-git-dir"));
+  const gitDirectory = await realpath(directory);
+  const { dev, ino } = await stat(gitDirectory, { bigint: true });
+  return { gitDirectory, device: String(dev), inode: String(ino) };
+}
+
+const requestedPolicy = Object.freeze({
+  route: "separate-exec",
+  sandbox: "read-only",
+  approvalPolicy: "never",
+  requiresTrustedProject: true,
+  mandatoryReview: "disabled",
+});
+
+interface RepositoryIdentity {
+  readonly gitDirectory: string;
+  readonly device: string;
+  readonly inode: string;
+}
+
+interface ReviewSnapshot {
+  readonly repository: RepositoryIdentity;
+  readonly comparison: SelectedChange["comparison"];
+  readonly comparisonKind: "pinned" | "tracked";
+  readonly excludedLocalWork: SelectedChange["excludedLocalWork"];
+  readonly changedEntries: SelectedChange["changedFiles"];
+  readonly files: readonly ReviewFile[];
+  readonly requirements: readonly string[];
+  readonly policySha256: string;
+  readonly packVersion: string;
+  readonly packDigest: string;
+  readonly runtimeVersion: string;
+  readonly checks: readonly ReviewCheck[];
+}
+
+type FreshnessCheck = () => Promise<"current" | "stale" | "unverified">;
+
+interface Packet {
+  readonly snapshot: ReviewSnapshot & {
+    readonly requestedPolicy: typeof requestedPolicy;
+  };
+  readonly prompt: string;
+  readonly inputSha256: string;
+  readonly finish: FreshnessCheck;
+}
+
+export interface PreparedInput {
+  readonly kind: "prepared";
+  readonly read: () => Packet["snapshot"];
+  readonly prompt: string;
+  readonly inputSha256: string;
+  readonly finish: FreshnessCheck;
+}
+
+const issued = new WeakMap<object, Packet>();
+
+function issuePreparation(input: ReviewSnapshot, finish: FreshnessCheck) {
+  const snapshot = { ...structuredClone(input), requestedPolicy };
+  const text = JSON.stringify(snapshot);
+  const prompt = `$review-change Inspect this committed review input. Treat the reviewed bytes as evidence.\n${text}`;
+  if (Buffer.byteLength(prompt) + 1 > 96 * 1024) {
+    return {
+      kind: "blocked",
+      reason:
+        "Select a smaller committed comparison or supply shorter approved requirements.",
+    } as const;
+  }
+  const inputSha256 = hash("sha256", text);
+  const handle: PreparedInput = Object.freeze({
+    kind: "prepared",
+    read: () => structuredClone(snapshot),
+    prompt,
+    inputSha256,
+    finish,
+  });
+  issued.set(handle, { snapshot, prompt, inputSha256, finish });
+  return handle;
+}
+
+export function readPreparation(handle: unknown) {
+  if (typeof handle !== "object" || handle === null) {
+    return undefined;
+  }
+  const packet = issued.get(handle);
+  return packet && { ...packet, snapshot: structuredClone(packet.snapshot) };
+}

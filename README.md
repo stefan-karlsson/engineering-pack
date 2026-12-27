@@ -44,6 +44,18 @@ Know these limits first:
 - The manual skill covers the diff you supply. Selection and freshness checks run in the contributor proof.
 - Your agent may send the diff and the requirements to other services, depending on how it is set up. Check that before you supply confidential code.
 
+### Review with Codex CLI
+
+For independent review, install the repository launcher from `dist/codex/.codex/review-change.sh`
+at `.codex/review-change.sh`. Run it from the project with `sh .codex/review-change.sh BASE_SHA HEAD_SHA`.
+It stops with recovery instructions because independent Codex review is disabled.
+It runs without Node or personal Codex settings.
+
+For a manual review of a supplied diff, install `dist/codex/.agents/skills/review-change`
+at `.agents/skills/review-change` in a trusted project. Invoke `$review-change`
+in Codex and supply the diff and approved requirements. The skill runs under
+the permissions of the current session. See the [Codex contributor proof](tooling/codex/README.md).
+
 The work that remains is listed in [issue 1](https://github.com/stefan-karlsson/engineering-pack/issues/1).
 
 ## Contribute
