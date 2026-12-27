@@ -18,6 +18,11 @@ import {
   needsEvidenceForVerdict,
 } from "./Finding.ts";
 
+import {
+  assessResponsibilityCoverage,
+  type ResponsibilityCoverage,
+} from "./responsibilityCoverage.ts";
+
 export type {
   CheckObservation,
   Observations,
@@ -49,6 +54,7 @@ interface AssessEvidenceInput {
   readonly findingBasis: FindingBasis;
   readonly isReviewComplete: boolean;
   readonly hasSupportingGaps?: boolean;
+  readonly responsibilityCoverage?: ResponsibilityCoverage | undefined;
 }
 
 type ChangedInput =
@@ -71,6 +77,9 @@ export interface EvidenceAssessment {
     readonly current: readonly string[];
   };
   readonly findingSource: "scripted judgment";
+  readonly responsibilityCoverage?:
+    | ReturnType<typeof assessResponsibilityCoverage>
+    | undefined;
   readonly currentFindings: readonly Finding[];
   readonly historicalFindings: readonly Finding[];
   readonly unresolvedFindings: readonly UnresolvedFinding[];
@@ -102,7 +111,6 @@ export function assessEvidenceForReport(
     currentBasis,
     currentConflict,
     findings: proposals,
-    isReviewComplete,
   } = input;
   const changedInputs = findChanges(comparison, recordedBasis, currentBasis);
   const isContextCurrent =
@@ -119,6 +127,14 @@ export function assessEvidenceForReport(
     proposals,
     input.findingBasis,
   );
+  const responsibilityCoverage =
+    input.responsibilityCoverage &&
+    assessResponsibilityCoverage(
+      input.responsibilityCoverage,
+      input.findingBasis,
+    );
+  const isReviewComplete =
+    input.isReviewComplete && responsibilityCoverage?.isComplete !== false;
   const currentFindings = applicability === "current" ? findings : [];
   const historicalFindings = applicability === "current" ? [] : findings;
   const currentFaults = currentFindings.filter(
@@ -152,6 +168,7 @@ export function assessEvidenceForReport(
       current: input.currentChecks?.invalidBaseNames ?? [],
     },
     findingSource: "scripted judgment",
+    ...(responsibilityCoverage === undefined ? {} : { responsibilityCoverage }),
     currentFindings,
     historicalFindings,
     unresolvedFindings,
@@ -162,6 +179,12 @@ export function assessEvidenceForReport(
         .filter((part) => part !== "policy" || currentConflict === undefined)
         .map((part) => `Review again with the current ${part}.`),
       ...getRecoverySteps(input, checks),
+      ...(applicability === "current" &&
+      responsibilityCoverage?.isComplete === false
+        ? [
+            "Resolve the missing responsibility or interaction coverage listed in the review.",
+          ]
+        : []),
       ...unresolved.map(({ nextStep }) => nextStep),
       ...(applicability === "current" && unresolvedFindings.length > 0
         ? [

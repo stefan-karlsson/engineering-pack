@@ -76,6 +76,42 @@ that status. No verdict grants merge or deployment approval.
 
 These reports describe the scripted proof. The native run verifies its transcript and executes zero project checks. The `report-evidence` case uses a private fixture that supplies project verification observations. A ref or other input can still change after the final check. The proof retains the preparation and verified proposal within one process.
 
+### Report a split review
+
+Both offline replies can include `responsibilityCoverage` with the same
+input digest as the findings. In `responsibilities`, give each responsibility
+a `name` and its `changedPaths`. Cover every changed path in the comparison.
+In `interactions`, name the two responsibilities in `between` and describe
+the `effect` being examined.
+
+- For `kind: "checked"`, describe what you traced and the result in
+  `result`. Cite committed paths, revisions and lines in `references`,
+  including a distinct changed-file location for each responsibility. A shared
+  file can supply both locations on different lines. A repeated path and line
+  counts once, even across revisions. Approved context and selected supporting
+  files can help explain the interaction. The two sides need their own changed
+  evidence. If you found no interaction, describe how you checked for one.
+- For `kind: "unresolved"`, give the `nextStep` that would settle the effect.
+
+Read the assessed coverage in `evidence.responsibilityCoverage`. It shows
+unassigned files, responsibilities without a recorded interaction, and
+reference problems. A gap leaves an otherwise clear review inconclusive. A
+current blocker still requests changes. Keep defects and required questions
+in the existing findings list. The scope of the comparison and its
+freshness rules apply to the entire reply. A withheld report shows coverage
+only for the recorded comparison.
+
+Reviewers decide when a change needs splitting. The optional coverage
+records their reasoning. The offline checks verify references and reported
+coverage. They cannot establish that the reviewer found every interaction
+or that cited text supports a conclusion.
+
+The preparation and launch limits apply to the issued input. The offline
+reply schema sets no upper bound for coverage text or variable-length lists.
+The `between` field requires exactly two names. Both offline routes accepted
+and retained a 512 KiB interaction result in a scripted check. This measures
+offline reply handling only.
+
 ### Read the check report
 
 Read `checkReport` in the Claude Code proof output or Codex simulation. It

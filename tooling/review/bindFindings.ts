@@ -43,18 +43,7 @@ export function bindFindings(
   proposals: readonly Finding[],
   basis: FindingBasis,
 ): BoundFindings {
-  const sources = [
-    ...basis.files.flatMap(({ path, before, after }) => [
-      { path, revision: basis.comparison.base, text: before },
-      { path, revision: basis.comparison.head, text: after },
-    ]),
-    ...basis.repositoryContext,
-    ...basis.supportingEvidence.entries.map((entry) => ({
-      path: entry.path,
-      revision: entry.revision,
-      text: entry.kind === "included" ? entry.text : undefined,
-    })),
-  ];
+  const findProblems = toFileReferenceChecker(basis);
   const findings: Finding[] = [];
   const unresolvedFindings: UnresolvedFinding[] = [];
   for (const finding of proposals) {
@@ -63,12 +52,10 @@ export function bindFindings(
       continue;
     }
 
-    const problems = [finding.location, ...finding.references].flatMap(
-      (reference): readonly ReferenceProblem[] => {
-        const reason = findFileProblem(reference, sources);
-        return reason === undefined ? [] : [{ reference, reason }];
-      },
-    );
+    const problems: ReferenceProblem[] = findProblems([
+      finding.location,
+      ...finding.references,
+    ]);
     if (finding.kind === "omission") {
       const reason = findRequirementProblem(finding.requirement, basis);
       if (reason !== undefined) {
@@ -83,6 +70,33 @@ export function bindFindings(
   }
 
   return { findings, unresolvedFindings };
+}
+
+type FileEvidence = Pick<FindingBasis, "comparison" | "files"> &
+  Partial<RepositoryEvidence>;
+
+export function toFileReferenceChecker(basis: FileEvidence) {
+  const sources = readEvidenceFiles(basis);
+  return (references: readonly FileReference[]) =>
+    references.flatMap((reference) => {
+      const reason = findFileProblem(reference, sources);
+      return reason === undefined ? [] : [{ reference, reason }];
+    });
+}
+
+function readEvidenceFiles(basis: FileEvidence): readonly EvidenceFile[] {
+  return [
+    ...basis.files.flatMap(({ path, before, after }) => [
+      { path, revision: basis.comparison.base, text: before },
+      { path, revision: basis.comparison.head, text: after },
+    ]),
+    ...(basis.repositoryContext ?? []),
+    ...(basis.supportingEvidence?.entries.map((entry) => ({
+      path: entry.path,
+      revision: entry.revision,
+      text: entry.kind === "included" ? entry.text : undefined,
+    })) ?? []),
+  ];
 }
 
 function findFileProblem(

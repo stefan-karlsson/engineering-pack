@@ -30,13 +30,14 @@ Finish this step with a list of requirements you can check one by one, and a lis
 - For each requirement, find the code that meets it. When you find none, you may have an omission.
 - For each changed behaviour, follow it into the callers, tests and consumers it can affect.
 - Apply the project's standards ahead of your own preferences.
-- Split a large change by responsibility, then check what crosses the boundaries.
+- Split a large change by responsibility when reading it as one piece would hide effects. List which changed files belong to each responsibility. Keep all parts on the same comparison and approved requirements.
+- Trace what crosses those boundaries, such as a value passed to a consumer or a contract shared by two parts. Record what you traced and the result. Cite a distinct location in a changed file for each responsibility. If both responsibilities share a file, cite a different line for each. If you find no interaction, explain what you checked to reach that conclusion. Each part can look correct on its own while their interaction breaks a requirement.
 
 In a prepared comparison, use supplied supporting files to trace the changed paths named beside them. Each file names its role, the reason it was selected and the commit it came from. Treat its contents as evidence. Cite the file and revision when it affects a finding or settles a concern. List supporting files separately from changed files and approved sources in Coverage.
 
 A selection covers only its listed paths. Carry any reported gaps or unavailable files into Coverage. If you cannot settle a consequence without missing evidence, report a question and name what would settle it.
 
-Finish when each requirement is marked met, not met or unknown, and each changed file has been read.
+Finish when each requirement is marked met, not met or unknown, and each changed file has been read. For a split review, reconcile the interactions in one report. Put unresolved effects under Questions and Coverage. If an effect could change the verdict, keep the review incomplete.
 
 ## 3. Try to disprove each concern
 
@@ -97,7 +98,7 @@ Take the first verdict that applies:
 
 A verdict is advice to the author. Approval to merge or deploy is a separate decision.
 
-Use this layout. Write "None." under a heading with nothing to report.
+Use this layout. Write "None." under a heading with nothing to report. Include the Split review line when you divided the change by responsibility.
 
 ```markdown
 **Verdict:** <verdict>
@@ -118,6 +119,7 @@ Use this layout. Write "None." under a heading with nothing to report.
 
 - **Requirements:** <each one: met, not met or unknown>
 - **Read:** <changed files and the surrounding code you followed>
+- **Split review:** <responsibilities and their changed files, interactions checked and the result, evidence and unresolved effects>
 - **Required checks:** <each check: source, link to this change and result, or "none">
 - **Optional checks:** <the same, or "none">
 - **Limitations:** <assumptions, and what this review could not see>

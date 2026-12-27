@@ -7,7 +7,7 @@ const locationAndAction = {
   impact: Text,
   nextStep: Text,
 };
-const FileReference = z
+export const FileReference = z
   .strictObject({
     path: z.string().min(1),
     revision: z.string().min(1),

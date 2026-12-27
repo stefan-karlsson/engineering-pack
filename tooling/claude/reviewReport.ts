@@ -13,6 +13,7 @@ import {
   type SupportingCoverage,
   toSupportingCoverage,
 } from "../review/readSupportingEvidence.ts";
+import { ResponsibilityCoverage } from "../review/responsibilityCoverage.ts";
 import {
   describeConflicts,
   toRequirementsIdentity,
@@ -42,6 +43,7 @@ const scope = "Offline scripted proof";
 const Proposal = z.strictObject({
   inputSha256: Digest,
   isReviewComplete: z.boolean(),
+  responsibilityCoverage: ResponsibilityCoverage.optional(),
   findings: z.array(Finding),
   summary: z.string().min(1),
 });
@@ -283,6 +285,7 @@ function presentReport(input: PresentReportInput): BoundDisposition {
     findings: proposal.findings,
     findingBasis: { ...snapshot, comparison: snapshot.change.comparison },
     isReviewComplete: proposal.isReviewComplete,
+    responsibilityCoverage: proposal.responsibilityCoverage,
     hasSupportingGaps: snapshot.supportingEvidence.status === "incomplete",
   });
   const { evidence } = report;

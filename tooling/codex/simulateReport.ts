@@ -9,6 +9,7 @@ import { Finding } from "../review/Finding.ts";
 import { presentChecks } from "../review/presentChecks.ts";
 import { toSourceCoverage } from "../review/readRepositoryContext.ts";
 import { toSupportingCoverage } from "../review/readSupportingEvidence.ts";
+import { ResponsibilityCoverage } from "../review/responsibilityCoverage.ts";
 import {
   describeConflicts,
   describeSourceProblem,
@@ -27,6 +28,7 @@ import {
 const Reply = z.strictObject({
   inputSha256: Digest,
   isReviewComplete: z.boolean(),
+  responsibilityCoverage: ResponsibilityCoverage.optional(),
   findings: z.array(Finding),
 });
 
@@ -130,6 +132,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     findings: proposal.data.findings,
     findingBasis: identity,
     isReviewComplete: proposal.data.isReviewComplete,
+    responsibilityCoverage: proposal.data.responsibilityCoverage,
     hasSupportingGaps: identity.supportingEvidence.status === "incomplete",
   });
 
