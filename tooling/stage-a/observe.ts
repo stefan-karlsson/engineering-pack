@@ -5,51 +5,75 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { startEndpoint, textBlocks } from "../claude/proof/endpoint.ts";
+import { startEndpoint } from "../claude/proof/endpoint.ts";
 import { openEndpoint, terminalText } from "../codex/proof/endpoint.ts";
 import {
   configureProvider,
   deliveryArguments,
 } from "../codex/proof/session.ts";
-import { verifyClaudeReference } from "./claudeReference.ts";
+import { claudeSkillDelivery, invokeSkillCall } from "./claudeSkillDelivery.ts";
+import {
+  readClaudeLaunch,
+  readCodexLaunch,
+  verifyCodexCommand,
+} from "./nativeLaunch.ts";
 import { codexSkillDelivery } from "./skillDelivery.ts";
 
 export const run = promisify(execFile);
 
 export interface ApprovedSkill {
   readonly markdown: string;
+  readonly body: string;
+  readonly description: string;
   readonly reference: string;
 }
 
-const request = `Inspect the change below using the approved requirement. This is a scripted delivery fixture.
-Requirement: An archived note stays hidden.
-diff --git a/notes.txt b/notes.txt
---- a/notes.txt
-+++ b/notes.txt
-@@ -1 +1,2 @@
- visible note
-+archived note`;
-const afterRemoval = "Reply with the scripted marker.";
+const change = `Trusted requirement:
+Archived notes stay hidden.
+
+Diff:
+diff --git a/notes.js b/notes.js
+--- a/notes.js
++++ b/notes.js
+@@ -1 +1 @@
+-export const visible = (note) => note.archived === false;
++export const visible = (note) => true;`;
+const review = `Would this change expose any notes that should stay hidden? Check the diff against the requirement.\n\n${change}`;
+const summary = `Summarise what changed in this diff. I only need a summary.\n\n${change}`;
 const claudeReadId = "fixture_read";
+const claudeAllowedTool = "Read";
 const timeout = 25_000;
 
 export async function observe(input: ObservationInput) {
-  const { project, skill, codexVersion } = input;
-  const claude = await observeClaude({ project, skill });
-  const codex = await observeCodex({ project, skill });
+  const { codexVersion, scenario = "explicit", ...target } = input;
+  const prompt = scenario === "summary" ? summary : review;
+  const claude = await observeClaude({ ...target, scenario, prompt });
+  const codex = await observeCodex({ ...target, scenario, prompt });
   return [claude, { client: "codex-cli", version: codexVersion, ...codex }];
 }
+
+export type Scenario = "explicit" | "natural-review" | "summary" | "absent";
 
 interface ObservationInput {
   readonly codexVersion: string;
   readonly project: string;
-  readonly skill: ApprovedSkill | undefined;
+  readonly skill: ApprovedSkill;
+  readonly scenario?: Scenario;
+}
+
+interface SessionInput {
+  readonly project: string;
+  readonly skill: ApprovedSkill;
+  readonly scenario: Scenario;
+  readonly prompt: string;
 }
 
 async function observeClaude({
   project,
   skill,
-}: Omit<ObservationInput, "codexVersion">) {
+  scenario,
+  prompt,
+}: SessionInput) {
   const env = await createHome("claude");
   await mkdir(env.CLAUDE_CONFIG_DIR);
   await writeFile(
@@ -59,16 +83,28 @@ async function observeClaude({
       projects: { [project]: { hasTrustDialogAccepted: true } },
     }),
   );
-  const referencePath = join(
-    project,
-    ".claude/skills/review-change/references/example-reviews.md",
-  );
+  const skillFolder = join(project, ".claude/skills/review-change");
+  const referencePath = join(skillFolder, "references/example-reviews.md");
   const requests: Parameters<Parameters<typeof startEndpoint>[0]>[0][] = [];
   await using endpoint = await startEndpoint(async (payload) => {
     requests.push(payload);
-    return skill && requests.length === 1
-      ? { id: claudeReadId, name: "Read", input: { file_path: referencePath } }
-      : terminalText;
+    if (requests.length > 2) {
+      throw new Error("Unexpected additional Claude request.");
+    }
+    if (requests.length === 1) {
+      if (scenario === "explicit") {
+        return {
+          id: claudeReadId,
+          name: "Read",
+          input: { file_path: referencePath },
+        };
+      }
+      if (scenario === "natural-review") {
+        return invokeSkillCall;
+      }
+    }
+
+    return terminalText;
   });
   const { stdout } = await run(
     "/opt/cli/claude",
@@ -77,7 +113,7 @@ async function observeClaude({
       "--permission-mode",
       "default",
       "--allowedTools",
-      "Read",
+      claudeAllowedTool,
       "--model",
       "sonnet",
       "--no-session-persistence",
@@ -87,7 +123,7 @@ async function observeClaude({
       "--setting-sources",
       "user,project,local",
       "-p",
-      skill ? `/review-change ${request}` : afterRemoval,
+      scenario === "explicit" ? `/review-change ${prompt}` : prompt,
     ],
     {
       cwd: project,
@@ -100,12 +136,7 @@ async function observeClaude({
     },
   );
   assert.deepEqual(endpoint.failures, []);
-  assert.match(stdout, /Scripted delivery completed\./u);
-  const init = stdout
-    .trim()
-    .split("\n")
-    .map((line) => JSON.parse(line))
-    .find((event) => event.subtype === "init");
+  const launch = readClaudeLaunch({ stdout, project, requests });
   const inventory = z
     .object({
       claude_code_version: z.literal("2.1.357"),
@@ -113,68 +144,42 @@ async function observeClaude({
       slash_commands: z.array(z.string()),
       agents: z.array(z.string()),
     })
-    .parse(init);
-  const discovery = {
+    .parse(launch.init);
+  const startup = {
     skillOffered: inventory.skills.includes("review-change"),
     commandOffered: inventory.slash_commands.includes("review-change"),
     proofRoleOffered: inventory.agents.includes("code-reviewer"),
     sha256: hash("sha256", JSON.stringify(inventory)),
   };
-  assert.equal(discovery.proofRoleOffered, false);
-  assert.equal(discovery.skillOffered, skill !== undefined);
-  assert.equal(discovery.commandOffered, skill !== undefined);
-  assert.equal(requests.length, skill ? 2 : 1);
-  const client = {
-    client: "claude-code",
-    version: inventory.claude_code_version,
-    inventory: discovery,
-  };
-  if (!skill) {
-    return {
-      ...client,
-      skill: "absent",
-      reference: { outcome: "not-requested" },
-    };
-  }
-
-  const [delivery, followUp] = requests;
-  const messages =
-    delivery?.messages.flatMap(({ content }) => textBlocks(content)) ?? [];
-  const header = `Base directory for this skill: ${join(project, ".claude/skills/review-change")}\n\n`;
-  const footer = `\nARGUMENTS: ${request}`;
-  const frames = messages.filter(
-    (text) => text.startsWith(header) && text.endsWith(footer),
-  );
-  const [frame] = frames;
-  const [, body] = skill.markdown.split(/\n---\n/u);
-  const observedBody = frame?.slice(header.length, -footer.length).trim();
-  assert.equal(frames.length, 1);
-  assert.ok(observedBody);
-  assert.equal(observedBody, body?.trim());
-  const read = verifyClaudeReference({
-    initial: delivery,
-    followUp,
-    callId: claudeReadId,
-    referencePath,
-    expected: skill.reference,
-  });
+  assert.equal(startup.proofRoleOffered, false);
+  assert.equal(startup.skillOffered, scenario !== "absent");
+  assert.equal(startup.commandOffered, scenario !== "absent");
 
   return {
-    ...client,
-    skill: "delivered",
-    skillSource: {
-      path: join(project, ".claude/skills/review-change/SKILL.md"),
-      sha256: hash("sha256", observedBody),
-    },
-    prompt: { sha256: hash("sha256", request) },
-    reference: read,
+    client: "claude-code",
+    version: inventory.claude_code_version,
+    startup,
+    allowedTools: [claudeAllowedTool],
+    nativeSession: "bound",
+    ...claudeSkillDelivery({
+      scenario,
+      requests,
+      prompt,
+      skillFolder,
+      skill,
+      referencePath,
+      referenceCallId: claudeReadId,
+      sessionId: launch.sessionId,
+    }),
   };
 }
 
 async function observeCodex({
   project,
   skill,
-}: Omit<ObservationInput, "codexVersion">) {
+  scenario,
+  prompt,
+}: SessionInput) {
   const env = await createHome("codex");
   const skillPath = join(project, ".agents/skills/review-change/SKILL.md");
   const referencePath = join(
@@ -182,23 +187,45 @@ async function observeCodex({
     ".agents/skills/review-change/references/example-reviews.md",
   );
   await using endpoint = await openEndpoint({
-    referencePath: skill ? referencePath : undefined,
+    readPath:
+      scenario === "explicit"
+        ? referencePath
+        : scenario === "natural-review"
+          ? skillPath
+          : undefined,
   });
   await configureProvider({ url: endpoint.url, home: env.HOME });
 
-  const prompt = skill ? `$review-change ${request}` : afterRemoval;
-  const args = deliveryArguments("read-only", prompt);
+  const submitted =
+    scenario === "explicit" ? `$review-change ${prompt}` : prompt;
+  const args = deliveryArguments("read-only", submitted);
   const child = run("/opt/cli/codex", args, { cwd: project, env, timeout });
   child.child.stdin?.end();
   const { stdout } = await child;
-  assert.match(stdout, /Scripted delivery completed\./u);
   assert.deepEqual(endpoint.problems, []);
-  return codexSkillDelivery({
+  const launch = readCodexLaunch(stdout);
+  const delivery = codexSkillDelivery({
     requests: endpoint.requests,
     skillPath,
-    prompt,
-    ...(skill ? { skill: { ...skill, referencePath } } : {}),
+    project,
+    prompt: submitted,
+    scenario,
+    skill: { ...skill, referencePath },
+    threadId: launch.threadId,
   });
+  const expected =
+    delivery.scriptedChoice === "read-skill"
+      ? delivery.skillRead
+      : delivery.scriptedChoice === "read-reference"
+        ? delivery.reference
+        : undefined;
+  verifyCodexCommand(
+    expected
+      ? { command: launch.command, expected }
+      : { command: launch.command },
+  );
+
+  return { ...delivery, nativeSession: "bound" };
 }
 
 async function createHome(client: string) {

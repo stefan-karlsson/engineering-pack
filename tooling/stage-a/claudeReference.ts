@@ -1,6 +1,43 @@
 import { hash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { type Request, textBlocks } from "../claude/proof/endpoint.ts";
+import { z } from "zod";
+import type { Request } from "../claude/proof/endpoint.ts";
+
+const CacheControl = z.strictObject({ type: z.literal("ephemeral") });
+
+const TextBlock = z.strictObject({
+  type: z.literal("text"),
+  text: z.string(),
+  cache_control: CacheControl.optional(),
+});
+
+export const ClaudeToolResult = z.strictObject({
+  type: z.literal("tool_result"),
+  tool_use_id: z.string(),
+  content: z.string(),
+  is_error: z.boolean().optional(),
+  cache_control: CacheControl.optional(),
+});
+
+const ClaudeToolCall = z.strictObject({
+  type: z.literal("tool_use"),
+  id: z.string(),
+  name: z.string(),
+  input: z.unknown(),
+});
+
+export function claudeText(content: NonNullable<Request["system"]>) {
+  if (typeof content === "string") {
+    return [content];
+  }
+
+  const parsed = z.array(TextBlock).safeParse(content);
+  if (!parsed.success) {
+    throw new Error("Unexpected tool material in the Claude text transcript.");
+  }
+
+  return parsed.data.map(({ text }) => text);
+}
 
 export function verifyClaudeReference(input: {
   readonly initial: Request | undefined;
@@ -10,28 +47,12 @@ export function verifyClaudeReference(input: {
   readonly referencePath: string;
 }) {
   const { initial, followUp, callId, expected, referencePath } = input;
-  const preceding = initial?.messages;
-  const messages = followUp?.messages;
-  if (
-    !preceding ||
-    !messages ||
-    messages.length !== preceding.length + 2 ||
-    !isDeepStrictEqual(
-      textTranscript(preceding),
-      textTranscript(messages.slice(0, preceding.length)),
-    )
-  ) {
-    throw new Error(
-      "Missing the new Claude Read exchange after the preceding messages.",
-    );
-  }
-
-  const [assistant, user] = messages.slice(preceding.length);
+  const [assistant, user] = followingClaudeExchange({ initial, followUp });
   const calls =
     assistant?.role === "assistant" && Array.isArray(assistant.content)
       ? assistant.content
       : [];
-  const [call] = calls;
+  const call = ClaudeToolCall.safeParse(calls[0]).data;
   if (
     calls.length !== 1 ||
     call?.type !== "tool_use" ||
@@ -46,12 +67,11 @@ export function verifyClaudeReference(input: {
 
   const results =
     user?.role === "user" && Array.isArray(user.content) ? user.content : [];
-  const [result] = results;
+  const result = ClaudeToolResult.safeParse(results[0]).data;
   if (
     results.length !== 1 ||
     result?.type !== "tool_result" ||
     result.tool_use_id !== call.id ||
-    typeof result.content !== "string" ||
     result.is_error
   ) {
     throw new Error("Missing a successful linked Claude Read result.");
@@ -81,18 +101,38 @@ export function verifyClaudeReference(input: {
   } as const;
 }
 
-function textTranscript(messages: Request["messages"]) {
-  return messages.map(({ role, content }) => {
-    if (
-      typeof content !== "string" &&
-      content.some(({ type, text }) => type !== "text" || text === undefined)
-    ) {
-      throw new Error(
-        "Unexpected tool material in the preceding Claude messages.",
-      );
-    }
+export function followingClaudeExchange(input: {
+  readonly initial: Request | undefined;
+  readonly followUp: Request | undefined;
+}) {
+  const { initial, followUp } = input;
+  const preceding = initial?.messages;
+  const messages = followUp?.messages;
+  if (
+    !preceding ||
+    !messages ||
+    messages.length !== preceding.length + 2 ||
+    !isDeepStrictEqual(
+      initial.system ? claudeText(initial.system) : [],
+      followUp.system ? claudeText(followUp.system) : [],
+    ) ||
+    !isDeepStrictEqual(
+      textTranscript(preceding),
+      textTranscript(messages.slice(0, preceding.length)),
+    )
+  ) {
+    throw new Error(
+      "Missing the new Claude tool exchange after the preceding messages.",
+    );
+  }
 
-    // Claude may compress a single text block to a string on the next turn.
-    return { role, text: textBlocks(content) };
-  });
+  return messages.slice(preceding.length);
+}
+
+function textTranscript(messages: Request["messages"]) {
+  // Claude may compress a single text block to a string on the next turn.
+  return messages.map(({ role, content }) => ({
+    role,
+    text: claudeText(content),
+  }));
 }

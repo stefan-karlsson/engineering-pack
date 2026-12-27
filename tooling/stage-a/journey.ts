@@ -13,6 +13,7 @@ import { readPackSource } from "../files/readPackSource.ts";
 import { writePack } from "../files/writePack.ts";
 import { assemblePack } from "../pack/assemblePack.ts";
 import { Provenance } from "../pack/Provenance.ts";
+import { parseSkillFile } from "../pack/parseSkillFile.ts";
 import { type ApprovedSkill, observe, run } from "./observe.ts";
 
 const work = "/work";
@@ -85,11 +86,22 @@ record("stale-pack-pin", alpha, next, {
 await trace("updated-and-restarted", alpha, next);
 await trace("second-checkout-still-pinned", beta, initial);
 
+for (const scenario of ["natural-review", "summary"] as const) {
+  const clients = await observe({
+    project: alpha,
+    codexVersion,
+    skill: next.skill,
+    scenario,
+  });
+  record(scenario, alpha, next, { route: "native-scripted-delivery", clients });
+}
+
 await runDistribution("remove", alpha, next);
 const afterRemoval = await observe({
   project: alpha,
   codexVersion,
-  skill: undefined,
+  skill: next.skill,
+  scenario: "absent",
 });
 const absent = [...nativePaths(), ownership, proofRole];
 for (const path of absent) {
@@ -109,6 +121,7 @@ record("other-project-after-removal", beta, initial, {
 });
 console.log(
   JSON.stringify({
+    modelSelection: "unobserved",
     independentCommittedReview: "blocked",
     stageA: "incomplete",
   }),
@@ -146,12 +159,21 @@ async function describeBuild(folder: string): Promise<Build> {
   const portable = join(folder, skillFolder);
   const manifest = await readFile(join(folder, "provenance.json"), "utf8");
 
+  const markdown = await readFile(join(portable, "SKILL.md"), "utf8");
+  const { metadata, body } = parseSkillFile({
+    path: "SKILL.md",
+    content: markdown,
+  });
+  assert.ok(metadata);
+
   return {
     folder,
     pin: hash("sha256", manifest),
     version: Provenance.parse(JSON.parse(manifest)).version,
     skill: {
-      markdown: await readFile(join(portable, "SKILL.md"), "utf8"),
+      markdown,
+      body: body.trim(),
+      description: metadata.description,
       reference: await readFile(join(portable, reference), "utf8"),
     },
   };
@@ -161,7 +183,11 @@ async function createProject(name: string) {
   const project = join(work, name);
   await mkdir(project);
   assert.deepEqual(await readdir(project), []);
-  await run("git", ["init", "--quiet", "--template="], { cwd: project });
+  await run(
+    "git",
+    ["init", "--quiet", "--template=", "--initial-branch=master"],
+    { cwd: project },
+  );
   await writeFile(join(project, retained), savedNotes, { flag: "wx" });
   return project;
 }

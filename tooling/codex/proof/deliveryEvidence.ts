@@ -37,7 +37,7 @@ const ToolCall = z.strictObject({
   name: z.literal("apply_patch"),
   input: z.literal(patch),
 });
-const ClientMetadata = z.strictObject({
+export const ClientMetadata = z.strictObject({
   "x-codex-turn-metadata": Text,
   "x-codex-installation-id": z.uuid(),
   "x-codex-window-id": Text,
@@ -82,7 +82,7 @@ const TurnMetadata = z.object({
   sandbox_mode: Sandbox,
 });
 
-const catalogInstructions = "Use the supplied evidence.";
+export const catalogInstructions = "Use the supplied evidence.";
 // These digests come from the pinned native fixture, independent of any replay.
 const nativeFrames = {
   inventory: "9c0f742ceacfd1aff2f5e3c2751e397442963414b7615512151e4408bf1cacc4",
@@ -287,7 +287,11 @@ function readRequests(
     catalog.content[0].text !== catalogInstructions ||
     hash("sha256", inventory.text) !== frames.inventory ||
     hash("sha256", permissions.text) !== frames.permissions[sandbox] ||
-    !matchesEnvironment(context.content[0].text, sandbox) ||
+    !matchesEnvironment({
+      context: context.content[0].text,
+      sandbox,
+      project: "/work",
+    }) ||
     submitted.content[0].text !== prompt ||
     nativeSkill.content[0].text !== frame
   ) {
@@ -312,7 +316,7 @@ type RequestIdentity = Pick<
   "prompt_cache_key" | "client_metadata"
 >;
 
-function readTurnIdentity(
+export function readTurnIdentity(
   request: RequestIdentity,
   threadId: string,
   sandbox: Sandbox,
@@ -355,7 +359,16 @@ function readTurnIdentity(
   }
 }
 
-function matchesEnvironment(context: string, sandbox: Sandbox) {
+export function matchesReadOnlyPermissions(permissions: string) {
+  return hash("sha256", permissions) === nativeFrames.permissions["read-only"];
+}
+
+export function matchesEnvironment(input: {
+  readonly context: string;
+  readonly sandbox: Sandbox;
+  readonly project: string;
+}) {
+  const { context, sandbox, project } = input;
   // A replay can come from another UTC date. Everything else in the frame is fixed.
   const dateLine = context.split("\n", 4).at(-1);
   const date = dateLine && fixtureDateLine.exec(dateLine)?.groups?.date;
@@ -369,11 +382,11 @@ function matchesEnvironment(context: string, sandbox: Sandbox) {
     context ===
     [
       "<environment_context>",
-      "  <cwd>/work</cwd>",
+      `  <cwd>${project}</cwd>`,
       "  <shell>bash</shell>",
       `  <current_date>${date}</current_date>`,
       "  <timezone>Etc/UTC</timezone>",
-      `  <filesystem><workspace_roots><root>/work</root></workspace_roots>${profile}</filesystem>`,
+      `  <filesystem><workspace_roots><root>${project}</root></workspace_roots>${profile}</filesystem>`,
       "</environment_context>",
     ].join("\n")
   );

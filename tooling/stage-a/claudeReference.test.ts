@@ -217,7 +217,7 @@ for (const [name, messages] of [
           followUp: { messages },
           expected: original,
         }),
-      /Claude Read exchange|echo the issued Read call/u,
+      /Claude tool exchange|echo the issued Read call/u,
     );
   });
 }

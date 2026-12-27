@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { createGunzip, createZstdDecompress } from "node:zlib";
 import { z } from "zod";
 
-const Block = z.object({
+const Block = z.looseObject({
   type: z.string(),
   id: z.string().optional(),
   name: z.string().optional(),
@@ -17,6 +17,7 @@ const Block = z.object({
 const Content = z.union([z.string(), z.array(Block)]);
 const Request = z.object({
   system: Content.optional(),
+  metadata: z.unknown().optional(),
   messages: z.array(z.object({ role: z.string(), content: Content })),
   tools: z.array(z.object({ name: z.string() })).optional(),
 });

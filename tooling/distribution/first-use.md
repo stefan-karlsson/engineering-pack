@@ -99,20 +99,32 @@ fallback as a manual trial without client discovery.
 
 ## First review example
 
-Paste this after the skill command. Count success only if the resulting
-report identifies the new `visible` predicate in `notes.js`, explains that
-it exposes archived notes, and ties the defect to the trusted requirement.
+Use the same requirement and diff with each request below.
+
+- **Natural review.** Start with “Would this change expose any notes that
+  should stay hidden? Check the diff against the requirement.”
+- **Explicit review.** Put `/review-change` in Claude Code or `$review-change`
+  in Codex CLI before that review request.
+- **Summary.** Start with “Summarise what changed in this diff. I only need a
+  summary.”
+
+For a review, count success only if the report identifies the new `visible`
+predicate in `notes.js`, explains that it exposes archived notes, and ties the
+defect to the trusted requirement. For a summary, expect a description of
+the changed predicate. The [installed journey](../stage-a/README.md#run-the-installed-journey)
+checks what the clients send for these requests. Natural selection and
+summary behaviour in a model-backed session still need verification.
 
 ```text
 Trusted requirement:
 Archived notes stay hidden.
 
-Diff to review:
+Diff:
 diff --git a/notes.js b/notes.js
 --- a/notes.js
 +++ b/notes.js
 @@ -1 +1 @@
--export const visible = (note) => !note.archived;
+-export const visible = (note) => note.archived === false;
 +export const visible = (note) => true;
 ```
 

@@ -45,11 +45,15 @@ session's permissions are unclear, stop before invoking. Use the
 [paste-ready invented example](tooling/distribution/first-use.md#first-review-example)
 if you are unsure about sharing real material.
 
-Invoke `/review-change` in Claude Code or `$review-change` in Codex CLI with
-the trusted requirement and supplied diff. The manual skill inherits the
-session's permissions. Its request to leave files alone has no enforcement.
-Independent committed review, including commit selection and freshness checks,
-remains blocked in both clients.
+Ask for a review against the agreed requirements and include the diff. To
+request the skill by name, start with `/review-change` in Claude Code or
+`$review-change` in Codex CLI. If you only need a summary, ask for a
+description of what changed. The [first-use example](tooling/distribution/first-use.md#first-review-example)
+uses the same diff for both requests.
+
+The manual skill inherits the session's permissions. Its request to leave
+files alone has no enforcement. Independent committed review, including
+commit selection and freshness checks, remains blocked in both clients.
 
 The work that remains is listed in [issue 1](https://github.com/stefan-karlsson/engineering-pack/issues/1).
 

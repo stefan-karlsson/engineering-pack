@@ -9,9 +9,7 @@ export const writeText = "fixture write control";
 const callId = "call_fixture_write";
 const patch = `*** Begin Patch\n*** Add File: ${writeTarget}\n+${writeText}\n*** End Patch\n`;
 
-export async function openEndpoint(options?: {
-  referencePath: string | undefined;
-}) {
+export async function openEndpoint(options?: { readPath: string | undefined }) {
   const requests: unknown[] = [];
   const problems: string[] = [];
   const server = createServer(async (request, response) => {
@@ -81,12 +79,12 @@ const readCallId = "call_fixture_read";
 
 function firstReply(
   payload: unknown,
-  options?: { referencePath: string | undefined },
+  options?: { readPath: string | undefined },
 ) {
   if (!options) {
     return writeCall();
   }
-  if (!options.referencePath) {
+  if (!options.readPath) {
     return terminalReply();
   }
 
@@ -98,16 +96,16 @@ function firstReply(
       name === "shell" || name === "shell_command" || name === "exec_command",
   )?.name;
   if (!name) {
-    throw new Error("Missing the shell tool for the fixture reference read.");
+    throw new Error("Missing the shell tool for the fixture read.");
   }
-  const path = options.referencePath;
+  const path = options.readPath;
   if (
-    !/^\/work\/[a-z]+\/\.agents\/skills\/review-change\/references\/example-reviews\.md$/u.test(
+    !/^\/work\/[a-z]+\/\.agents\/skills\/review-change\/(?:SKILL\.md|references\/example-reviews\.md)$/u.test(
       path,
     )
   ) {
     throw new Error(
-      "Reference reads must use the fixed reference in a disposable project.",
+      "Fixture reads must use an approved skill path in a disposable project.",
     );
   }
   return {

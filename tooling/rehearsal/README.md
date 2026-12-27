@@ -45,7 +45,9 @@ the exhausted trial and excludes the missing response from paired scoring.
   block records selection from a natural request. The simulated loader
   records availability, selection, permission and whether content arrived in
   time. Look for summary and explanation requests that stay unloaded and
-  review requests that are selected but denied.
+  review requests that are selected but denied. The [installed journey](../stage-a/README.md#run-the-installed-journey)
+  observes real client requests with local scripted responses. Neither
+  exercise measures a model's choice.
 - **Reader packet.** Inspect the case files and response text under independent
   case and response names. The index follows the public issue 7 reader index
   shape. Every claim number in the index points to the same numbered line
