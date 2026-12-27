@@ -31,6 +31,7 @@ export function recordNativeInvocation(
     name: handBackCheck,
     inputSha256: immutablePacket.sha256,
     runId: randomUUID(),
+    source: "observed" as const,
     outcome: "passed" as const,
     detail: `Scripted native transcript SHA-256 ${hash("sha256", response)}.`,
   });

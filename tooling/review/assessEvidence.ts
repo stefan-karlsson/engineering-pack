@@ -1,9 +1,21 @@
 import {
   type AssessedCheck,
   assessCheck,
+  hasWellFormedHeadObservations,
   type Observations,
   type ReviewCheck,
 } from "./assessCheck.ts";
+import {
+  bindFindings,
+  type FindingBasis,
+  type UnresolvedFinding,
+} from "./bindFindings.ts";
+import {
+  type Fault,
+  type Finding,
+  isBlockingFinding,
+  needsEvidenceForVerdict,
+} from "./Finding.ts";
 
 export type {
   CheckObservation,
@@ -22,13 +34,6 @@ export interface ReviewBasis {
   readonly settingsSha256: string;
 }
 
-export interface Finding {
-  readonly kind: "blocker" | "suggestion";
-  readonly location: string;
-  readonly impact: string;
-  readonly nextStep: string;
-}
-
 interface AssessEvidenceInput {
   readonly comparison: Applicability;
   readonly recordedBasis: ReviewBasis;
@@ -40,6 +45,7 @@ interface AssessEvidenceInput {
   readonly recordedChecks: Observations;
   readonly currentChecks: Observations | undefined;
   readonly findings: readonly Finding[];
+  readonly findingBasis: FindingBasis;
   readonly isReviewComplete: boolean;
   readonly hasSupportingGaps?: boolean;
 }
@@ -59,8 +65,14 @@ export interface EvidenceAssessment {
   readonly changedInputs: readonly ChangedInput[];
   readonly checkCoverage: "complete" | "incomplete";
   readonly checks: readonly AssessedCheck[];
+  readonly invalidBaseObservations: {
+    readonly recorded: readonly string[];
+    readonly current: readonly string[];
+  };
+  readonly findingSource: "scripted judgment";
   readonly currentFindings: readonly Finding[];
   readonly historicalFindings: readonly Finding[];
+  readonly unresolvedFindings: readonly UnresolvedFinding[];
   readonly verdict: Verdict;
   readonly nextSteps: readonly string[];
 }
@@ -71,7 +83,7 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
     recordedBasis,
     currentBasis,
     currentConflict,
-    findings,
+    findings: proposals,
     isReviewComplete,
   } = input;
   const changedInputs = findChanges(comparison, recordedBasis, currentBasis);
@@ -85,18 +97,29 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
       : isContextCurrent
         ? "current"
         : "unverified";
-  const checks = assessChecks(input, applicability);
+  const { findings, unresolvedFindings } = bindFindings(
+    proposals,
+    input.findingBasis,
+  );
   const currentFindings = applicability === "current" ? findings : [];
   const historicalFindings = applicability === "current" ? [] : findings;
+  const currentFaults = currentFindings.filter(
+    (finding): finding is Fault =>
+      finding.kind === "defect" || finding.kind === "omission",
+  );
+  const checks = assessChecks(input, applicability, currentFaults);
   const hasBlocker =
-    currentFindings.some(({ kind }) => kind === "blocker") ||
+    currentFindings.some(isBlockingFinding) ||
     checks.some(({ hasConfirmedFailure }) => hasConfirmedFailure);
   const checkCoverage = hasCompleteChecks(input, checks)
     ? "complete"
     : "incomplete";
+  const unresolved = currentFindings.filter(needsEvidenceForVerdict);
   const isIncomplete =
     applicability !== "current" ||
     !isReviewComplete ||
+    unresolved.length > 0 ||
+    unresolvedFindings.length > 0 ||
     input.hasSupportingGaps === true ||
     checkCoverage === "incomplete";
 
@@ -105,8 +128,14 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
     changedInputs,
     checkCoverage,
     checks,
+    invalidBaseObservations: {
+      recorded: input.recordedChecks.invalidBaseNames ?? [],
+      current: input.currentChecks?.invalidBaseNames ?? [],
+    },
+    findingSource: "scripted judgment",
     currentFindings,
     historicalFindings,
+    unresolvedFindings,
     verdict: getVerdict(hasBlocker, isIncomplete),
     nextSteps: [
       ...(currentConflict ? [currentConflict] : []),
@@ -114,6 +143,12 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
         .filter((part) => part !== "policy" || currentConflict === undefined)
         .map((part) => `Review again with the current ${part}.`),
       ...getRecoverySteps(input, checks),
+      ...unresolved.map(({ nextStep }) => nextStep),
+      ...(applicability === "current" && unresolvedFindings.length > 0
+        ? [
+            "Resolve the finding references against the approved review input before settling those claims.",
+          ]
+        : []),
     ],
   };
 }
@@ -163,6 +198,7 @@ function findChanges(
 function assessChecks(
   input: AssessEvidenceInput,
   applicability: Applicability,
+  currentFaults: readonly Fault[],
 ) {
   const { recordedPlan, currentPlan, recordedChecks, currentChecks } = input;
   const names = new Set([
@@ -176,12 +212,16 @@ function assessChecks(
     assessCheck({
       name,
       applicability,
+      comparison: input.findingBasis.comparison,
+      recordedPlan,
+      currentPlan,
       inputSha256: input.inputSha256,
       recordedCheck: recordedPlan.find((check) => check.name === name),
       currentCheck: currentPlan?.find((check) => check.name === name),
       hasCurrentPlan: currentPlan !== undefined,
       recordedChecks,
       currentChecks,
+      currentFaults,
     }),
   );
 }
@@ -201,12 +241,10 @@ function hasCompleteChecks(
 ) {
   return (
     input.currentPlan !== undefined &&
-    input.currentChecks?.hasInvalidEntries === false &&
-    !input.recordedChecks.hasInvalidEntries &&
+    hasWellFormedHeadObservations(input.currentChecks) &&
+    hasWellFormedHeadObservations(input.recordedChecks) &&
     checks.every(
-      ({ planChange, status }) =>
-        planChange === "unchanged" &&
-        (status === "passed" || status === "failed" || status === "skipped"),
+      ({ planChange, isSettled }) => planChange === "unchanged" && isSettled,
     )
   );
 }
@@ -244,9 +282,8 @@ function getRecoverySteps(
           "Reconcile the affected checks with the authoritative plan and record the review again.",
         ]
       : []),
-    ...(currentChecks &&
-    !currentChecks.hasInvalidEntries &&
-    !recordedChecks.hasInvalidEntries
+    ...(hasWellFormedHeadObservations(currentChecks) &&
+    hasWellFormedHeadObservations(recordedChecks)
       ? []
       : [
           "Ask the verifier for well-formed observations bound to this review.",

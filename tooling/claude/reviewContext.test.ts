@@ -30,6 +30,7 @@ const good = {
   name: "Verify feed",
   inputSha256: digest,
   runId: "test",
+  source: "supplied" as const,
   outcome: "passed",
   detail: "Fixture.",
 } as const;
@@ -138,10 +139,12 @@ test("malformed observations leave separately bound valid results intact", () =>
     name: "Malformed",
     runId: 7,
   };
-  const result = parseObservations([good, malformed]);
+  const malformedBase = { ...good, side: "base", runId: 7 };
+  const result = parseObservations([good, malformed, malformedBase]);
 
   assert.deepEqual(result.entries, [good]);
   assert.deepEqual(result.invalidNames, [malformed.name]);
+  assert.deepEqual(result.invalidBaseNames, [good.name]);
   assert.equal(result.hasInvalidEntries, true);
 });
 

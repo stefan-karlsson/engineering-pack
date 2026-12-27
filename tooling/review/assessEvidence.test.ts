@@ -8,7 +8,7 @@ import {
 } from "./assessEvidence.ts";
 
 const digest = "a".repeat(64);
-const required = { name: "Required A", isRequired: true };
+const required = { name: "Required A", isRequired: true, mustPass: true };
 const optional = { name: "Optional B", isRequired: false };
 const added = { name: "Added C", isRequired: true };
 const plan = [required, optional];
@@ -21,8 +21,14 @@ const basis: ReviewBasis = {
   settingsSha256: digest,
 };
 const blocker = {
-  kind: "blocker",
-  location: "feed.sql:1",
+  kind: "defect",
+  severity: "major",
+  condition: "A pinned clip is also muted.",
+  evidence:
+    "The scripted SQL example selects pins without checking mute status.",
+  counterexample: "Unmuted pins are expected to remain visible.",
+  location: { path: "feed.sql", revision: digest, line: 1 },
+  references: [],
   impact: "Muted pins appear.",
   nextStep: "Exclude muted pins.",
 } as const;
@@ -36,6 +42,18 @@ const fixture = {
   recordedChecks: observations([pass]),
   currentChecks: observations([pass]),
   findings: [],
+  findingBasis: {
+    comparison: { base: "fixture base", head: digest },
+    files: [
+      { path: "feed.sql", after: "select id from clips where is_pinned;" },
+    ],
+    requirements: basis.requirements,
+    sourceSelection: {
+      requirements: { source: "Feed contract", revision: "fixture" },
+    },
+    repositoryContext: [],
+    supportingEvidence: { status: "unselected", entries: [], gaps: [] },
+  },
   isReviewComplete: true,
 } satisfies Parameters<typeof assessEvidence>[0];
 
@@ -101,6 +119,14 @@ test("a blocker remains current while the check plan is unavailable", () => {
   assert.equal(result.applicability, "current");
   assert.equal(result.checkCoverage, "incomplete");
   assert.deepEqual(result.currentFindings, [blocker]);
+});
+
+test("a minor fault stays visible without requesting changes", () => {
+  const minor = { ...blocker, severity: "minor" } as const;
+  const result = assessEvidence({ ...fixture, findings: [minor] });
+
+  assert.equal(result.verdict, "No blocking findings");
+  assert.deepEqual(result.currentFindings, [minor]);
 });
 
 test("a stale comparison and missing checks keep a finding historical", () => {
@@ -218,6 +244,7 @@ function observation(
 ): CheckObservation {
   return {
     name,
+    source: "supplied",
     outcome,
     inputSha256: digest,
     runId: "fixture-run",

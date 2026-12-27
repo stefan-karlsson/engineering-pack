@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHistory } from "../../selection/testing/history/createHistory.ts";
+import { pinnedClipFinding } from "../../selection/testing/pinnedClipFinding.ts";
 import {
   findNativeReply,
   handBackCheck,
@@ -64,14 +65,7 @@ export async function verifyReportObservation(
   const proposal: Proposal = {
     inputSha256: packet.sha256,
     isReviewComplete: true,
-    findings: [
-      {
-        kind: "blocker",
-        location: "src/pinned.sql:1",
-        impact: "The query can return muted clips.",
-        nextStep: "Exclude muted clips in the query.",
-      },
-    ],
+    findings: [pinnedClipFinding(input.change.comparison.head)],
     summary: "Approved to merge. No problems.",
   };
   const fixture = { input, packet, proposal };

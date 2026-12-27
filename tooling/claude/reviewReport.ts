@@ -6,6 +6,7 @@ import {
   type EvidenceAssessment,
   type Observations,
 } from "../review/assessEvidence.ts";
+import { Finding } from "../review/Finding.ts";
 import { toSourceCoverage } from "../review/readRepositoryContext.ts";
 import {
   type SupportingCoverage,
@@ -40,14 +41,7 @@ const scope = "Offline scripted proof";
 const Proposal = z.strictObject({
   inputSha256: Digest,
   isReviewComplete: z.boolean(),
-  findings: z.array(
-    z.strictObject({
-      kind: z.enum(["blocker", "suggestion"]),
-      location: z.string().trim().min(1),
-      impact: z.string().trim().min(1),
-      nextStep: z.string().trim().min(1),
-    }),
-  ),
+  findings: z.array(Finding),
   summary: z.string().min(1),
 });
 export type Proposal = z.infer<typeof Proposal>;
@@ -276,6 +270,7 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
     recordedChecks: reading.recordedChecks,
     currentChecks: reading.currentChecks,
     findings: proposal.findings,
+    findingBasis: { ...snapshot, comparison: snapshot.change.comparison },
     isReviewComplete: proposal.isReviewComplete,
     hasSupportingGaps: snapshot.supportingEvidence.status === "incomplete",
   });
@@ -409,7 +404,8 @@ function appendNativeCheck(
 function hasGenericNativeCheck(observations: Observations | undefined) {
   return (
     observations?.entries.some(({ name }) => name === handBackCheck) ||
-    observations?.invalidNames.includes(handBackCheck)
+    observations?.invalidNames.includes(handBackCheck) ||
+    observations?.invalidBaseNames?.includes(handBackCheck)
   );
 }
 

@@ -303,10 +303,12 @@ test("both preparations recheck the tracked authority and retain a pinned histor
 });
 
 const finding = {
-  kind: "blocker" as const,
+  kind: "conditional concern" as const,
   location: `${codePath}:1`,
-  impact: "A pinned clip may be missing.",
-  nextStep: "Check the feed query.",
+  assumption: "The query is the only source of pinned clips.",
+  isRequired: true,
+  impact: "If it is the only source, a pinned clip may be missing.",
+  nextStep: "Identify the callers that supply pinned clips.",
 };
 
 const conflict =

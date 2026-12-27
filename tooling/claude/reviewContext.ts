@@ -7,6 +7,7 @@ import type {
   ReviewCheck,
 } from "../review/assessEvidence.ts";
 
+import { CheckObligation, CheckRun } from "../review/checkEvidence.ts";
 import {
   describeSourceProblem,
   SourceSelection,
@@ -46,7 +47,7 @@ export interface CurrentReviewContext {
 }
 
 export const CheckPlan = z
-  .array(z.strictObject({ name: NonBlank, isRequired: z.boolean() }))
+  .array(CheckObligation)
   .refine((plan) => hasDistinct(plan.map(({ name }) => name)))
   .transform((plan) =>
     plan.toSorted((first, second) =>
@@ -54,14 +55,10 @@ export const CheckPlan = z
     ),
   );
 
-const Observation = z.strictObject({
+const NamedObservation = z.object({
   name: NonBlank,
-  inputSha256: Digest,
-  runId: NonBlank,
-  outcome: z.enum(["passed", "failed"]),
-  detail: NonBlank,
+  side: z.unknown().optional(),
 });
-const NamedObservation = z.object({ name: NonBlank });
 interface CurrentEvidence {
   readonly context?: ReviewContext | undefined;
   readonly checkPlan?: readonly ReviewCheck[] | undefined;
@@ -151,24 +148,29 @@ export function parseObservations(value: unknown): Observations {
   }
   const entries: CheckObservation[] = [];
   const invalidNames: string[] = [];
+  const invalidBaseNames: string[] = [];
   for (const item of value) {
-    const parsed = Observation.safeParse(item);
+    const parsed = CheckRun.safeParse(item);
     if (parsed.success) {
       entries.push(parsed.data);
       continue;
     }
     const named = NamedObservation.safeParse(item);
     if (named.success) {
-      invalidNames.push(named.data.name);
+      const names =
+        named.data.side === "base" ? invalidBaseNames : invalidNames;
+      names.push(named.data.name);
     }
   }
 
   return {
     entries,
     invalidNames,
+    ...(invalidBaseNames.length > 0 && { invalidBaseNames }),
     hasInvalidEntries: entries.length !== value.length,
     hasUnidentifiedEntries:
-      entries.length + invalidNames.length !== value.length,
+      entries.length + invalidNames.length + invalidBaseNames.length !==
+      value.length,
   };
 }
 

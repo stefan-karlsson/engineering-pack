@@ -33,7 +33,7 @@ export async function makeFixture() {
     packDigest: hash("sha256", JSON.stringify(assets)),
     runtimeVersion: "codex-cli 0.174.0",
     checks: [
-      { name: "muted clips remain hidden", isRequired: true },
+      { name: "muted clips remain hidden", isRequired: true, mustPass: true },
       { name: "pinned clips appear", isRequired: true },
       { name: "optional performance", isRequired: false },
     ],

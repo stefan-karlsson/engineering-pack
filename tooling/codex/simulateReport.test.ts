@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { hash } from "node:crypto";
 import { test } from "node:test";
+import type { Finding } from "../review/Finding.ts";
 import {
   createAnsweringRepository,
   createAnswers,
@@ -74,24 +75,26 @@ function scenario(input: PreparedInput) {
       name: "test",
       inputSha256: input.inputSha256,
       runId: "scripted",
+      source: "supplied" as const,
       outcome: "passed",
       detail: "Passed.",
     },
   ];
   const current = { approval: approval(), checks: structuredClone(recorded) };
+  const findings: Finding[] = [
+    {
+      kind: "suggestion",
+      location: "feed.sql:1",
+      impact: "Clarity.",
+      nextStep: "Name the predicate.",
+    },
+  ];
   const script = {
     receivedPrompt: input.prompt,
     reply: {
       inputSha256: input.inputSha256,
       isReviewComplete: true,
-      findings: [
-        {
-          kind: "suggestion",
-          location: "feed.sql:1",
-          impact: "Clarity.",
-          nextStep: "Name the predicate.",
-        },
-      ],
+      findings,
     },
     recordedChecks: recorded,
   };
@@ -155,8 +158,13 @@ test("caller edits during freshness or after return cannot rewrite the bound evi
   await started.promise;
 
   trial.script.reply.findings[0] = {
-    kind: "blocker",
-    location: "feed.sql:3",
+    kind: "defect",
+    severity: "major",
+    condition: "A pinned clip is muted.",
+    evidence: "Replaced.",
+    counterexample: "Replaced.",
+    location: { path: "feed.sql", revision: pinned, line: 1 },
+    references: [],
     impact: "Replaced.",
     nextStep: "Replaced.",
   };
@@ -164,6 +172,7 @@ test("caller edits during freshness or after return cannot rewrite the bound evi
   trial.script.recordedChecks[0] = {
     ...trial.script.recordedChecks[0],
     name: "edited",
+    source: "supplied",
     inputSha256: input.inputSha256,
     runId: "scripted",
     outcome: "failed",

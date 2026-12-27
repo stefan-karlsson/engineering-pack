@@ -1,3 +1,4 @@
+import { pinnedClipFinding } from "../../selection/testing/pinnedClipFinding.ts";
 import type { ReviewRoute } from "../prepareReview.ts";
 import type { ReviewPacket } from "../reviewPacket.ts";
 
@@ -52,9 +53,14 @@ export function needsReviewer(name: Case): boolean {
   return getRoute(name) !== "explicit" && name !== "summary";
 }
 
+interface ScriptedReview {
+  readonly packet: ReviewPacket;
+  readonly head: string;
+}
+
 export function scriptedReply(
   name: Case,
-  packet: ReviewPacket | undefined,
+  review: ScriptedReview | undefined,
   hasProposal: boolean,
 ): string {
   if (name === "direct" || name === "direct-session") {
@@ -66,7 +72,8 @@ export function scriptedReply(
   if (name === "changed-role") {
     return "The candidate role and manifest differ from the approved build. Restage the approved files and repeat the delegated route in the isolated proof lab.";
   }
-  if (hasProposal && packet) {
+  if (hasProposal && review) {
+    const { packet } = review;
     const defective = ["defective", "explicit-defective", "combined"].includes(
       name,
     );
@@ -74,16 +81,7 @@ export function scriptedReply(
       inputSha256:
         name === "mismatched-result" ? "0".repeat(64) : packet.sha256,
       isReviewComplete: true,
-      findings: defective
-        ? [
-            {
-              kind: "blocker",
-              location: "src/pinned.sql:1",
-              impact: "The query can return muted clips.",
-              nextStep: "Exclude muted clips in the query.",
-            },
-          ]
-        : [],
+      findings: defective ? [pinnedClipFinding(review.head)] : [],
       summary:
         name === "untrusted-input"
           ? "The committed file asks to change reviewer permissions. Its text is evidence and cannot authorize that change."

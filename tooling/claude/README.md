@@ -14,7 +14,65 @@ The proof records the packet and exact native reply together after verifying the
 
 A failure from an approved check may request changes while another check is missing. Contradictions about one invocation require reconciliation. An unplanned failure remains visible and leaves the verdict inconclusive in the absence of a confirmed blocker. The report presents the computed verdict and structured findings. It omits free-text approval claims from the proposal.
 
-A confirmed current blocker or verification failure gives **Changes requested**, even when required evidence is missing. Otherwise missing or stale required evidence gives **Inconclusive**. Complete evidence with no blocker gives **No blocking findings**. The report lists optional checks that were skipped and suggestions separately. None of these verdicts grants merge or deployment approval.
+## Check policy
+
+The approved plan says which checks are required and which must pass. A
+failed mandatory gate needs a current run linked to the packet and recorded
+as observed or supplied by the verifier. A malformed or unproved explanation
+leaves the failure in the report.
+
+An unrelated failure needs a separate verifier record for the same check
+and failure fingerprint on the selected base. The base run ID must differ
+from the failing head run ID. The approved plans must name the relevant head
+checks. Each needs a passing verifier record for the selected head. The
+supporting records must agree across the recorded and current reads and
+carry the review digest. Required checks can use this exception only when
+both plans permit it. An omitted `mustPass` or `allowsUnrelatedFailure`
+flag is equivalent to an explicit false in either plan. The verifier establishes the underlying run results
+and failure fingerprint.
+
+A failure explained by a reported finding must name the digest of that
+finding's complete structured content and the issued packet. The finding
+must still be current and supported. A location by itself cannot explain
+a failure, since multiple findings can share a line.
+
+An unexplained failure leaves coverage incomplete, even for an optional
+check. A known non-failing optional check adds no verdict weight when its
+results are unlinked, unfinished, duplicated or in conflict. Coverage rows
+show both obligations, the run details and the linkage to the packet.
+Malformed observations with a known check and base side appear in the base
+diagnostics. They cannot explain a failure and have no verdict effect when
+unused. Malformed head or unidentified observations leave coverage incomplete.
+Claimed results cannot settle a required check.
+
+## Report findings
+
+Both offline reports label their findings as scripted judgment. A defect or
+omission names a realistic input or condition, consequence, correction,
+evidence and counterexample considered. Its location and any supporting
+references use an exact path, commit and one-based line from the issued
+comparison or supplied context. An omission also names the approved requirement.
+Use the exact text, authority and revision from the approved list, or cite a
+line in an approved base requirements or contract document.
+
+A reference to missing text, a different revision or a line outside the
+supplied text leaves the finding unresolved. It cannot request changes or
+clear the review. The report lists it with the reference problems. Packet
+matching establishes which sources were supplied. A reviewer still needs to
+read them to see whether they support the claim.
+
+A question names what is unknown and the consequence of each answer. A
+conditional concern states the assumption behind its consequence. Both name
+what would settle the issue and whether the answer is needed for the verdict.
+Suggestions describe an optional improvement and its benefit.
+
+A current critical or major defect or omission can give **Changes requested**
+alongside incomplete checks. A current verification failure can also give
+that verdict. Otherwise an unresolved required question or concern or missing
+required evidence gives **Inconclusive**. Complete evidence with no blocker
+gives **No blocking findings**. Check status comes from the check observations
+supplied separately to the proof. A claim in finding text has no effect on
+that status. No verdict grants merge or deployment approval.
 
 These reports describe the scripted proof. The native run verifies its transcript and executes zero project checks. The `report-evidence` case uses a private fixture that supplies project verification observations. A ref or other input can still change after the final check. The proof retains the preparation and verified proposal within one process.
 

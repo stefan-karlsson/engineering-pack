@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pinnedClipFinding } from "../../selection/testing/pinnedClipFinding.ts";
 import { isolationStop, prepareInput } from "../reviewInput.ts";
 import { simulateReport } from "../simulateReport.ts";
 import { makeFixture } from "./fixture.ts";
@@ -32,6 +33,7 @@ export async function exerciseReports() {
     name: "muted clips remain hidden",
     runId: "scripted-1",
     inputSha256: pinned.inputSha256,
+    source: "supplied" as const,
     outcome: "failed",
     detail: "Scripted loss of the mute filter.",
   };
@@ -51,12 +53,7 @@ export async function exerciseReports() {
     impact: "A named predicate could clarify the filter.",
     nextStep: "Consider extracting the predicate.",
   };
-  const blocker = {
-    kind: "blocker",
-    location: "src/pinned.sql:1",
-    impact: "The scripted result includes a muted clip.",
-    nextStep: "Apply the mute filter to pinned entries.",
-  };
+  const blocker = pinnedClipFinding(range.head);
 
   const failedCheck = await simulateReport({
     input: pinned,

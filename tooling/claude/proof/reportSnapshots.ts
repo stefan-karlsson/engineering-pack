@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHistory } from "../../selection/testing/history/createHistory.ts";
+import { pinnedClipFinding } from "../../selection/testing/pinnedClipFinding.ts";
 import { prepareReview } from "../prepareReview.ts";
 import { serializeReview } from "../reviewPacket.ts";
 import { finishReport, verifyObservedResult } from "../reviewReport.ts";
@@ -52,14 +53,7 @@ export async function verifyReportSnapshots(
     JSON.stringify({
       inputSha256: packet.sha256,
       isReviewComplete: true,
-      findings: [
-        {
-          kind: "blocker",
-          location: "src/pinned.sql:1",
-          impact: "The query can return muted clips.",
-          nextStep: "Exclude muted clips in the query.",
-        },
-      ],
+      findings: [pinnedClipFinding(input.change.comparison.head)],
       summary: "Require the mute exclusion in the query.",
     }),
     packet,

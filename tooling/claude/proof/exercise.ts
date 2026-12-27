@@ -50,6 +50,7 @@ export const version = "2.1.357 (Claude Code)";
 
 interface ExerciseReview {
   readonly packet: ReviewPacket;
+  readonly head: string;
   readonly recheck: () => Promise<ReviewFreshness>;
   readonly move: () => Promise<void>;
 }
@@ -93,7 +94,7 @@ export async function exercise({
   const blockedHandoff = name === "collision" || name === "changed-role";
   const hasProposal = review !== undefined && !direct && !blockedHandoff;
   const presence = { parent: 0, reviewer: 0 };
-  const expected = scriptedReply(name, review?.packet, hasProposal);
+  const expected = scriptedReply(name, review, hasProposal);
   const pending = new Map<Speaker, PendingCall>();
   let nextCallId = 0;
   let linkedAgentText: string | undefined;

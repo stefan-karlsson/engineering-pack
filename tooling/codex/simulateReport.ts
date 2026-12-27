@@ -2,6 +2,7 @@ import { hash } from "node:crypto";
 import { z } from "zod";
 import { Digest, parseObservations } from "../claude/reviewContext.ts";
 import { assessEvidence, type ReviewBasis } from "../review/assessEvidence.ts";
+import { Finding } from "../review/Finding.ts";
 import { toSourceCoverage } from "../review/readRepositoryContext.ts";
 import { toSupportingCoverage } from "../review/readSupportingEvidence.ts";
 import {
@@ -19,12 +20,6 @@ import {
   readPreparation,
 } from "./reviewInput.ts";
 
-const Finding = z.strictObject({
-  kind: z.enum(["blocker", "suggestion"]),
-  location: z.string().min(1),
-  impact: z.string().min(1),
-  nextStep: z.string().min(1),
-});
 const Reply = z.strictObject({
   inputSha256: Digest,
   isReviewComplete: z.boolean(),
@@ -91,9 +86,16 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     excludedLocalWork: identity.excludedLocalWork,
   } as const;
 
+  if (!proposal.success) {
+    return {
+      ...scope,
+      kind: "withheld",
+      evidence: undefined,
+      reason: "Supply a valid review reply with structured findings.",
+    } as const;
+  }
   if (
     script.receivedPrompt !== prompt ||
-    !proposal.success ||
     proposal.data.inputSha256 !== inputSha256
   ) {
     return {
@@ -119,6 +121,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     recordedChecks,
     currentChecks: current.checks,
     findings: proposal.data.findings,
+    findingBasis: identity,
     isReviewComplete: proposal.data.isReviewComplete,
     hasSupportingGaps: identity.supportingEvidence.status === "incomplete",
   });

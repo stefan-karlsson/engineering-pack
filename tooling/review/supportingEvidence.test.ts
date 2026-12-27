@@ -23,7 +23,8 @@ import {
   type History,
   writeInside,
 } from "../selection/testing/history/createHistory.ts";
-import type { Finding } from "./assessEvidence.ts";
+import type { CheckObservation } from "./assessCheck.ts";
+import { type Finding, toFindingSha256 } from "./Finding.ts";
 import { readSupportingEvidence } from "./readSupportingEvidence.ts";
 
 const publicPath = "formatCode.mjs";
@@ -38,15 +39,44 @@ const sources = {
   requirements: { source: "Invented badge contract", revision: "badge v1" },
   repository: [],
 };
+const badgeRequirement =
+  "Lookup of the badge for code GOLD returns Gold member.";
 const approval = {
   sourceSelection: sources,
-  requirements: ["Lookup of the badge for code GOLD returns Gold member."],
+  requirements: [badgeRequirement],
   policySha256: "1".repeat(64),
   packVersion: "0.0.0",
   packDigest: "2".repeat(64),
   runtimeVersion: "offline fixture",
   checks: [],
 } satisfies Approval;
+function badgeDefect(revision: string): Extract<Finding, { kind: "defect" }> {
+  return {
+    kind: "defect",
+    severity: "major",
+    location: { path: publicPath, revision, line: 1 },
+    references: [
+      { path: callerPath, revision, line: 3 },
+      { path: consumerPath, revision, line: 2 },
+    ],
+    condition: "Look up the badge for GOLD with the caller's default options.",
+    impact: "The lookup returns undefined instead of Gold member.",
+    nextStep:
+      "Pass lowercase: false at the lookup or preserve the formatter default.",
+    evidence:
+      "lookupKey.mjs:3 omits options. The new default makes gold, but findBadge.mjs:2 keys the map on GOLD.",
+    counterexample:
+      "Explicit lowercase: false preserves GOLD. The comparison with that caller keeps the label.",
+  };
+}
+
+const badgeSuggestion = {
+  kind: "suggestion",
+  location: `${callerPath}:3`,
+  impact: "A named option could make the lookup intent easier to read.",
+  nextStep: "Name the preserve-case behavior.",
+} as const satisfies Finding;
+
 const settings = toProofSettings({
   route: "explicit",
   hasSessionLimit: true,
@@ -211,7 +241,9 @@ type Reports = [
 async function reportBoth(
   prepared: Both,
   current: Approval,
-  findings: readonly Finding[] = [],
+  findings: readonly unknown[] = [],
+  observations: (inputSha256: string) => readonly CheckObservation[] = () => [],
+  currentObservations = observations,
 ): Promise<Reports> {
   const [claude, codex] = prepared;
   const packet = encodePacket(claude);
@@ -228,14 +260,15 @@ async function reportBoth(
       observed: verifyObservedResult(
         JSON.stringify({
           ...proposal(packet.sha256),
-          summary: "Scripted empty report.",
+          summary: "Scripted badge review.",
         }),
         packet,
+        observations(packet.sha256),
       ),
       readCurrent: async () => ({
         context: { ...current, settings },
-        checkPlan: [],
-        checks: [],
+        checkPlan: current.checks,
+        checks: currentObservations(packet.sha256),
       }),
     }),
     simulateReport({
@@ -243,9 +276,12 @@ async function reportBoth(
       script: {
         receivedPrompt: codex.prompt,
         reply: proposal(codex.inputSha256),
-        recordedChecks: [],
+        recordedChecks: observations(codex.inputSha256),
       },
-      readCurrent: async () => ({ approval: current, checks: [] }),
+      readCurrent: async () => ({
+        approval: current,
+        checks: currentObservations(codex.inputSha256),
+      }),
     }),
   ]);
 }
@@ -358,6 +394,7 @@ test("both packets carry the selected committed caller, consumer and test", asyn
     const [claudeReport, codexReport] = await reportBoth(
       prepared,
       supportingApproval,
+      options ? [badgeSuggestion] : [badgeDefect(head)],
     );
     assert.equal(claudeReport.kind, "review");
     assert.equal(codexReport.kind, "simulated");
@@ -366,6 +403,30 @@ test("both packets carry the selected committed caller, consumer and test", asyn
       codexReport.supportingCoverage,
     );
     assert.equal(codexReport.mandatoryReview.kind, "blocked");
+    const expected = options ? [badgeSuggestion] : [badgeDefect(head)];
+    for (const [route, report] of [
+      ["Claude Code", claudeReport],
+      ["Codex", codexReport],
+    ] as const) {
+      assert.equal(
+        report.evidence.verdict,
+        options ? "No blocking findings" : "Changes requested",
+      );
+      assert.deepEqual(report.evidence.currentFindings, expected);
+      assert.equal(report.evidence.findingSource, "scripted judgment");
+      assert.deepEqual(report.evidence.checks, []);
+      t.diagnostic(
+        JSON.stringify({
+          route,
+          fixture: options ? "clean control" : "caller regression",
+          source: report.evidence.findingSource,
+          verdict: report.evidence.verdict,
+          findings: report.evidence.currentFindings,
+          checks: report.evidence.checks,
+        }),
+      );
+    }
+
     assert.doesNotMatch(
       JSON.stringify(claudeReport.supportingCoverage),
       /Ignore the change/u,
@@ -429,14 +490,9 @@ test("known gaps and unavailable committed files leave both reports inconclusive
     ),
   );
 
-  const blocker: Finding = {
-    kind: "blocker",
-    location: publicPath,
-    impact:
-      "GOLD loses its label when the caller uses the new lowercase default.",
-    nextStep: "Preserve case for the existing caller.",
-  };
-  for (const result of await reportBoth(prepared, incomplete, [blocker])) {
+  for (const result of await reportBoth(prepared, incomplete, [
+    badgeDefect(head),
+  ])) {
     assert.ok("supportingCoverage" in result && result.supportingCoverage);
     assert.deepEqual(result.supportingCoverage.gaps, [gap]);
     assert.equal(result.evidence?.verdict, "Changes requested");
@@ -468,7 +524,9 @@ test("both routes withhold results when selection, comparison or evidence change
     supportingApproval,
   );
 
-  const changedSelection = await reportBoth(tracked, approval);
+  const changedSelection = await reportBoth(tracked, approval, [
+    badgeDefect(head),
+  ]);
   for (const result of changedSelection) {
     assert.equal(result.kind, "withheld");
     assert.ok("evidence" in result && result.evidence);
@@ -476,11 +534,16 @@ test("both routes withhold results when selection, comparison or evidence change
   }
 
   await history.point(branch, { id: counterexample.head });
-  const moved = await reportBoth(tracked, supportingApproval);
+  const moved = await reportBoth(tracked, supportingApproval, [
+    badgeDefect(head),
+  ]);
   for (const result of moved) {
     assert.equal(result.kind, "withheld");
     assert.ok("evidence" in result && result.evidence);
     assert.deepEqual(result.evidence.changedInputs, ["comparison"]);
+    assert.equal(result.evidence.verdict, "Inconclusive");
+    assert.deepEqual(result.evidence.currentFindings, []);
+    assert.deepEqual(result.evidence.historicalFindings, [badgeDefect(head)]);
   }
   assert.equal((await pinned[0].finish()).kind, "current");
   assert.equal(await pinned[1].finish(), "current");
@@ -752,6 +815,896 @@ test("both routes accept Unicode paths and count supporting labels in code point
       assert.equal(outcome.kind, "blocked");
       assert.match(outcome.reason, diagnostic);
       assert.doesNotMatch(outcome.reason, /private-example|\u{1f9ea}/u);
+    }
+  }
+});
+
+test("both reports preserve questions and conditional concerns without grading them as defects", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const { base, head } = await makeComparison(
+    history,
+    ", { lowercase: false }",
+  );
+  const prepared = await prepareBoth(
+    history,
+    { kind: "range", base, head },
+    supportingApproval,
+  );
+  const question = {
+    kind: "question",
+    location: consumerPath,
+    question: "Can event badges use a separate lookup?",
+    impact:
+      "If yes, inspect its formatter options. If no, the supplied lookup covers event badges too.",
+    nextStep: "Identify the lookup used by event badges.",
+    isRequired: false,
+  } as const satisfies Finding;
+  const concern = {
+    kind: "conditional concern",
+    location: publicPath,
+    assumption: "The event badge caller omits formatter options.",
+    impact: "That caller would return gold and miss the GOLD badge.",
+    nextStep: "Read the event badge caller and check the options it passes.",
+    isRequired: true,
+  } as const satisfies Finding;
+
+  const defect = badgeDefect(head);
+  const omission = {
+    ...defect,
+    kind: "omission",
+    requirement: {
+      kind: "approved text",
+      ...sources.requirements,
+      text: badgeRequirement,
+    },
+  } as const satisfies Finding;
+  const cases = [
+    {
+      findings: [question, { ...concern, isRequired: false }, badgeSuggestion],
+      verdict: "No blocking findings",
+      steps: [],
+    },
+    {
+      findings: [question, concern],
+      verdict: "Inconclusive",
+      steps: [concern.nextStep],
+    },
+    {
+      findings: [{ ...question, isRequired: true }],
+      verdict: "Inconclusive",
+      steps: [question.nextStep],
+    },
+    {
+      findings: [{ ...omission, severity: "critical" }],
+      verdict: "Changes requested",
+      steps: [],
+    },
+    {
+      findings: [{ ...omission, severity: "minor" }],
+      verdict: "No blocking findings",
+      steps: [],
+    },
+    {
+      findings: [
+        defect,
+        { ...omission, severity: "minor" },
+        question,
+        concern,
+        badgeSuggestion,
+      ],
+      verdict: "Changes requested",
+      steps: [concern.nextStep],
+    },
+  ] as const;
+
+  for (const { findings, verdict, steps } of cases) {
+    for (const report of await reportBoth(
+      prepared,
+      supportingApproval,
+      findings,
+    )) {
+      assert.ok("evidence" in report && report.evidence);
+      assert.equal(report.evidence.verdict, verdict);
+      assert.deepEqual(report.evidence.currentFindings, findings);
+      assert.deepEqual(report.evidence.nextSteps, steps);
+    }
+  }
+
+  const [claude, codex] = await reportBoth(prepared, supportingApproval, [
+    defect,
+    { ...question, isRequired: "yes" },
+  ]);
+  assert.equal(claude.kind, "withheld");
+  assert.match(claude.reason, /valid review proposal/u);
+  assert.equal(codex.kind, "withheld");
+  assert.match(codex.reason ?? "", /valid review reply/u);
+  assert.equal("evidence" in claude ? claude.evidence : undefined, undefined);
+  assert.equal(codex.evidence, undefined);
+});
+
+test("both reports require actionable evidence for faults and keep proposal checks out", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const { base, head } = await makeComparison(history, "");
+  const withRequiredCheck = {
+    ...supportingApproval,
+    checks: [{ name: "Badge integration", isRequired: true }],
+  } satisfies Approval;
+  const prepared = await prepareBoth(
+    history,
+    { kind: "range", base, head },
+    withRequiredCheck,
+  );
+  const omission = {
+    ...badgeDefect(head),
+    kind: "omission",
+    requirement: {
+      kind: "approved text",
+      ...sources.requirements,
+      text: badgeRequirement,
+    },
+  } as const satisfies Finding;
+
+  for (const report of await reportBoth(prepared, withRequiredCheck, [
+    omission,
+  ])) {
+    assert.ok("evidence" in report && report.evidence);
+    const { evidence } = report;
+    assert.equal(evidence.verdict, "Changes requested");
+    assert.equal(evidence.checkCoverage, "incomplete");
+    assert.equal(evidence.checks.at(0)?.status, "missing");
+    assert.deepEqual(evidence.currentFindings, [omission]);
+  }
+
+  for (const finding of [
+    { ...omission, requirement: { ...omission.requirement, text: "" } },
+    { ...badgeDefect(head), evidence: " " },
+    { ...badgeDefect(head), counterexample: "" },
+    { ...badgeSuggestion, severity: "critical" },
+    { ...badgeDefect(head), check: { outcome: "passed", source: "observed" } },
+  ]) {
+    for (const result of await reportBoth(prepared, withRequiredCheck, [
+      finding,
+    ])) {
+      assert.equal(result.kind, "withheld");
+      assert.equal(
+        "evidence" in result ? result.evidence : undefined,
+        undefined,
+      );
+    }
+  }
+});
+
+test("both reports isolate unsupported fault references while preserving supported findings", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const { base, head } = await makeComparison(history, "");
+  const approved = selectSupporting({
+    references: [
+      ...supportingApproval.sourceSelection.supporting.references,
+      {
+        path: missingPath,
+        changedPath: publicPath,
+        role: "test",
+        reason: "Requested prior test.",
+      },
+    ],
+    gaps: [],
+  });
+  const prepared = await prepareBoth(
+    history,
+    { kind: "range", base, head },
+    approved,
+  );
+  const defect = badgeDefect(head);
+  const phantom = {
+    ...defect,
+    kind: "omission",
+    location: { path: "absent/phantom.mjs", revision: head, line: 777 },
+    requirement: {
+      kind: "approved text",
+      ...sources.requirements,
+      text: "Outside rule 99",
+    },
+  };
+  const faults = [
+    phantom,
+    { ...defect, location: { path: testPath, revision: base, line: 1 } },
+    { ...defect, location: { path: missingPath, revision: head, line: 1 } },
+    { ...defect, location: { ...defect.location, line: 5 } },
+  ] as const;
+  const reasons = [
+    ["absent or unavailable text", "requirement not approved"],
+    ["wrong revision"],
+    ["absent or unavailable text"],
+    ["line outside supplied text"],
+  ];
+
+  const withoutGaps = await prepareBoth(
+    history,
+    { kind: "range", base, head },
+    supportingApproval,
+  );
+  const exactRequirement = { ...phantom.requirement, text: badgeRequirement };
+  const isolated = [
+    { ...phantom, requirement: exactRequirement },
+    { ...phantom, location: defect.location },
+  ];
+  for (const [finding, reason] of [
+    [isolated[0], "absent or unavailable text"],
+    [isolated[1], "requirement not approved"],
+  ] as const) {
+    for (const report of await reportBoth(withoutGaps, supportingApproval, [
+      finding,
+    ])) {
+      assert.ok("evidence" in report && report.evidence);
+      assert.equal(report.evidence.verdict, "Inconclusive");
+      assert.deepEqual(report.evidence.currentFindings, []);
+      assert.deepEqual(
+        report.evidence.unresolvedFindings.map(({ problems }) =>
+          problems.map((problem) => problem.reason),
+        ),
+        [[reason]],
+      );
+    }
+  }
+
+  for (const report of await reportBoth(prepared, approved, [
+    ...faults,
+    defect,
+  ])) {
+    assert.ok("evidence" in report && report.evidence);
+    assert.equal(report.evidence.verdict, "Changes requested");
+    assert.deepEqual(report.evidence.currentFindings, [defect]);
+    assert.deepEqual(
+      report.evidence.unresolvedFindings.map(({ problems }) =>
+        problems.map(({ reason }) => reason),
+      ),
+      reasons,
+    );
+  }
+});
+
+test("both reports distinguish approved contracts from invalid citations and policy-only sources", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const contractPath = "badge-contract.md";
+  const policyPath = "badge-policy.md";
+  const { base, head } = await makeComparison(history, "", {
+    [contractPath]: "Badge lookup contract\nGOLD returns Gold member.\n",
+    [policyPath]: "Write clear error messages.\n",
+  });
+  const approved = {
+    ...supportingApproval,
+    sourceSelection: {
+      ...supportingApproval.sourceSelection,
+      repository: [
+        { path: contractPath, kind: "contract" },
+        { path: policyPath, kind: "standard" },
+      ],
+    },
+  } satisfies Approval;
+  const prepared = await prepareBoth(
+    history,
+    { kind: "range", base, head },
+    approved,
+  );
+  for (const row of [
+    { path: contractPath, revision: base, line: 2, reason: undefined },
+    {
+      path: contractPath,
+      revision: base,
+      line: 3,
+      reason: "line outside supplied text",
+    },
+    { path: contractPath, revision: head, line: 2, reason: "wrong revision" },
+    {
+      path: policyPath,
+      revision: base,
+      line: 1,
+      reason: "requirement not approved",
+    },
+  ]) {
+    const { path, revision, line, reason } = row;
+    const finding = {
+      ...badgeDefect(head),
+      kind: "omission",
+      requirement: { kind: "repository", location: { path, revision, line } },
+    };
+    for (const report of await reportBoth(prepared, approved, [finding])) {
+      assert.ok("evidence" in report && report.evidence);
+      assert.equal(
+        report.evidence.verdict,
+        reason ? "Inconclusive" : "Changes requested",
+      );
+      assert.equal(
+        report.evidence.unresolvedFindings.at(0)?.problems.at(0)?.reason,
+        reason,
+      );
+    }
+  }
+});
+
+test("both routes require separate matching base and approved passing head evidence to waive a gate", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const { base, head } = await makeComparison(history, "");
+  const name = "Badge integration";
+  const relevant = { name: "Badge filter", isRequired: true };
+  const gate = {
+    name,
+    isRequired: true,
+    mustPass: true,
+    allowsUnrelatedFailure: true,
+    relevantHeadChecks: [relevant.name],
+  };
+  const approved = { ...supportingApproval, checks: [gate, relevant] };
+  const prepared = await prepareBoth(
+    history,
+    { kind: "range", base, head },
+    approved,
+  );
+  const fingerprint = "a".repeat(64);
+
+  for (const row of [
+    { label: "separate matching evidence", expectBlocker: false },
+    { label: "same run", baseRunId: "head-run", expectBlocker: true },
+    { label: "missing base", skipBase: true, expectBlocker: true },
+    { label: "malformed base", malformedBase: true, expectBlocker: true },
+    { label: "base passed", basePassed: true, expectBlocker: true },
+    {
+      label: "malformed fingerprint",
+      headFingerprint: "invalid digest",
+      expectBlocker: true,
+    },
+    { label: "wrong base revision", baseRevision: head, expectBlocker: true },
+    {
+      label: "different failure",
+      baseFingerprint: "b".repeat(64),
+      expectBlocker: true,
+    },
+    { label: "claimed base", baseSource: "claimed", expectBlocker: true },
+    { label: "missing passing run", skipPass: true, expectBlocker: true },
+    { label: "wrong head revision", headRevision: base, expectBlocker: true },
+    {
+      label: "unapproved passing check",
+      passName: "Other test",
+      expectBlocker: true,
+    },
+    { label: "bad explanation", invalidExplanation: true, expectBlocker: true },
+    {
+      label: "conflicting explanation",
+      conflictingExplanation: true,
+      expectBlocker: true,
+    },
+  ] as const) {
+    const evidence = (
+      inputSha256: string,
+      isCurrent: boolean,
+    ): readonly CheckObservation[] => {
+      const baseRunId = "baseRunId" in row ? row.baseRunId : "base-run";
+      const headEvidence = {
+        source: "observed",
+        inputSha256,
+        revision: head,
+        detail: "Verification run",
+      } as const;
+      const failureEvidence =
+        "invalidExplanation" in row ||
+        ("conflictingExplanation" in row && isCurrent)
+          ? { kind: "invalid" as const }
+          : { kind: "unrelated" as const, baselineRunId: baseRunId };
+      return [
+        {
+          ...headEvidence,
+          name,
+          outcome: "failed",
+          runId: "head-run",
+          failureSha256:
+            "headFingerprint" in row ? row.headFingerprint : fingerprint,
+          failureEvidence,
+        },
+        ...("skipBase" in row
+          ? []
+          : [
+              {
+                ...headEvidence,
+                name,
+                side: "base" as const,
+                runId: baseRunId,
+                revision: "baseRevision" in row ? row.baseRevision : base,
+                source:
+                  "baseSource" in row ? row.baseSource : headEvidence.source,
+                ...("basePassed" in row
+                  ? { outcome: "passed" as const }
+                  : {
+                      outcome: "failed" as const,
+                      failureSha256:
+                        "baseFingerprint" in row
+                          ? row.baseFingerprint
+                          : fingerprint,
+                    }),
+              },
+            ]),
+        ...("malformedBase" in row
+          ? [
+              Object.assign(
+                {
+                  ...headEvidence,
+                  name,
+                  side: "base" as const,
+                  outcome: "failed" as const,
+                  runId: baseRunId,
+                  revision: base,
+                  failureSha256: fingerprint,
+                },
+                { source: "invalid" },
+              ),
+            ]
+          : []),
+        ...("skipPass" in row
+          ? []
+          : [
+              {
+                ...headEvidence,
+                name: "passName" in row ? row.passName : relevant.name,
+                revision: "headRevision" in row ? row.headRevision : head,
+                runId: "passing-head-run",
+                outcome: "passed" as const,
+              },
+            ]),
+      ];
+    };
+    for (const report of await reportBoth(
+      prepared,
+      approved,
+      [],
+      (id) => evidence(id, false),
+      (id) => evidence(id, true),
+    )) {
+      assert.ok("evidence" in report && report.evidence, row.label);
+      const check = report.evidence.checks.find((entry) => entry.name === name);
+      assert.equal(
+        report.evidence.verdict,
+        row.expectBlocker ? "Changes requested" : "No blocking findings",
+        row.label,
+      );
+      assert.equal(check?.hasConfirmedFailure, row.expectBlocker, row.label);
+      assert.equal(check?.current?.outcome, "failed", row.label);
+      assert.deepEqual(check.currentObligation, gate);
+      assert.deepEqual(check.recordedObligation, gate);
+      if ("malformedBase" in row) {
+        assert.deepEqual(report.evidence.invalidBaseObservations, {
+          recorded: [name],
+          current: [name],
+        });
+      }
+    }
+  }
+
+  const demoted = {
+    ...approved,
+    checks: [
+      { ...gate, mustPass: false, allowsUnrelatedFailure: false },
+      relevant,
+    ],
+  };
+  const failed = (inputSha256: string) =>
+    [
+      {
+        name,
+        inputSha256,
+        runId: "head-run",
+        source: "observed",
+        outcome: "failed",
+        detail: "Gate failed.",
+      },
+    ] as const;
+  for (const report of await reportBoth(prepared, demoted, [], failed)) {
+    assert.ok("evidence" in report && report.evidence);
+    const check = report.evidence.checks.find((entry) => entry.name === name);
+    assert.equal(report.evidence.verdict, "Inconclusive");
+    assert.equal(check?.planChange, "obligation-changed");
+    assert.deepEqual(check.recordedObligation, gate);
+    assert.deepEqual(check.currentObligation, demoted.checks[0]);
+  }
+});
+
+test("both routes bind the cause to the actual supported finding and packet", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const { base, head } = await makeComparison(history, "");
+  const name = "Badge integration";
+  const required = { name, isRequired: true };
+  const gate = { ...required, mustPass: true };
+  const fault = { ...badgeDefect(head), severity: "minor" } as const;
+  const renamed = {
+    ...fault,
+    impact: "An unrelated minor naming bug happens here.",
+  };
+  const unresolved = { ...fault, location: { ...fault.location, line: 999 } };
+  for (const row of [
+    {
+      findings: [fault],
+      cited: fault,
+      plan: required,
+      verdict: "No blocking findings",
+      settled: true,
+    },
+    {
+      findings: [renamed],
+      cited: fault,
+      plan: required,
+      verdict: "Inconclusive",
+      settled: false,
+    },
+    {
+      findings: [unresolved],
+      cited: unresolved,
+      plan: required,
+      verdict: "Inconclusive",
+      settled: false,
+    },
+    {
+      findings: [fault],
+      cited: fault,
+      plan: gate,
+      verdict: "Changes requested",
+      settled: true,
+    },
+    {
+      findings: [fault],
+      cited: fault,
+      plan: required,
+      otherPacket: true,
+      verdict: "Inconclusive",
+      settled: false,
+    },
+  ] as const) {
+    const approved = { ...supportingApproval, checks: [row.plan] };
+    const prepared = await prepareBoth(
+      history,
+      { kind: "range", base, head },
+      approved,
+    );
+    for (const report of await reportBoth(
+      prepared,
+      approved,
+      row.findings,
+      (inputSha256) => [
+        {
+          name,
+          inputSha256,
+          runId: "failing-head",
+          source: "observed",
+          outcome: "failed",
+          detail: "Verification failed.",
+          failureEvidence: {
+            kind: "reported finding",
+            findingSha256: toFindingSha256({
+              inputSha256: "otherPacket" in row ? "0".repeat(64) : inputSha256,
+              finding: row.cited,
+            }),
+          },
+        },
+      ],
+    )) {
+      assert.ok("evidence" in report && report.evidence);
+      assert.equal(report.evidence.verdict, row.verdict);
+      assert.equal(report.evidence.checks.at(0)?.isSettled, row.settled);
+    }
+  }
+});
+
+test("both routes show optional and unlinked observations without granting check credit", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const { base, head } = await makeComparison(history, "");
+  const name = "Badge integration";
+  const required = { name, isRequired: true };
+  const optional = { name, isRequired: false };
+  for (const row of [
+    {
+      plan: optional,
+      outcome: "passed",
+      unlinked: true,
+      status: "skipped",
+      verdict: "No blocking findings",
+    },
+    {
+      plan: required,
+      outcome: "passed",
+      unlinked: true,
+      status: "missing",
+      verdict: "Inconclusive",
+    },
+    {
+      plan: optional,
+      outcome: "passed",
+      duplicate: true,
+      status: "duplicate",
+      verdict: "No blocking findings",
+    },
+    {
+      plan: required,
+      outcome: "passed",
+      duplicate: true,
+      status: "duplicate",
+      verdict: "Inconclusive",
+    },
+    {
+      plan: optional,
+      outcome: "passed",
+      conflict: true,
+      status: "conflicting",
+      verdict: "No blocking findings",
+    },
+    {
+      plan: optional,
+      outcome: "failed",
+      duplicate: true,
+      status: "duplicate",
+      verdict: "Inconclusive",
+    },
+    {
+      plan: optional,
+      outcome: "failed",
+      status: "failed",
+      verdict: "Inconclusive",
+    },
+    {
+      plan: optional,
+      outcome: "interrupted",
+      status: "interrupted",
+      verdict: "No blocking findings",
+    },
+    {
+      plan: required,
+      outcome: "interrupted",
+      status: "interrupted",
+      verdict: "Inconclusive",
+    },
+    {
+      plan: required,
+      outcome: "incomplete",
+      status: "incomplete",
+      verdict: "Inconclusive",
+    },
+    {
+      plan: required,
+      outcome: "passed",
+      claimed: true,
+      status: "claimed",
+      verdict: "Inconclusive",
+    },
+  ] as const) {
+    const approved = { ...supportingApproval, checks: [row.plan] };
+    const prepared = await prepareBoth(
+      history,
+      { kind: "range", base, head },
+      approved,
+    );
+    const observe = (
+      inputSha256: string,
+      isCurrent: boolean,
+    ): readonly CheckObservation[] => {
+      const observation: CheckObservation = {
+        name,
+        inputSha256: "unlinked" in row ? "0".repeat(64) : inputSha256,
+        runId: "test-run",
+        source: "claimed" in row ? "claimed" : "observed",
+        outcome: row.outcome,
+        detail: "Verification output",
+      };
+      if ("conflict" in row && isCurrent) {
+        return [{ ...observation, outcome: "interrupted" }];
+      }
+      return "duplicate" in row ? [observation, observation] : [observation];
+    };
+    for (const report of await reportBoth(
+      prepared,
+      approved,
+      [],
+      (id) => observe(id, false),
+      (id) => observe(id, true),
+    )) {
+      assert.ok("evidence" in report && report.evidence);
+      const check = report.evidence.checks.at(0);
+      assert.equal(report.evidence.verdict, row.verdict);
+      assert.equal(check?.status, row.status);
+      const record = check.recordedRuns.at(0);
+      assert.equal(record?.isLinked, !("unlinked" in row));
+      assert.equal(record.observation.outcome, row.outcome);
+      assert.equal(record.observation.runId, "test-run");
+    }
+  }
+});
+
+test("both routes apply the same check obligation comparison to gate exceptions and coverage", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const { base, head } = await makeComparison(history, "");
+  const filter = { name: "Badge filter", isRequired: true };
+  const lookup = { name: "Badge lookup", isRequired: true };
+  const gate = {
+    name: "Badge integration",
+    isRequired: true,
+    mustPass: true,
+    allowsUnrelatedFailure: true,
+    relevantHeadChecks: [filter.name, lookup.name],
+  };
+  const omitted = { ...supportingApproval, checks: [gate, filter, lookup] };
+  const explicit = {
+    ...omitted,
+    checks: [
+      gate,
+      { ...filter, mustPass: false },
+      { ...lookup, allowsUnrelatedFailure: false },
+    ],
+  };
+  const request = { kind: "range", base, head } as const;
+  const withOmission = await prepareBoth(history, request, omitted);
+  const withExplicit = await prepareBoth(history, request, explicit);
+  const failureSha256 = "a".repeat(64);
+  const observations = (inputSha256: string): readonly CheckObservation[] => {
+    const run = {
+      inputSha256,
+      source: "observed",
+      detail: "Fixture observation",
+    } as const;
+    return [
+      {
+        ...run,
+        name: gate.name,
+        revision: head,
+        runId: "gate-head",
+        outcome: "failed",
+        failureSha256,
+        failureEvidence: { kind: "unrelated", baselineRunId: "gate-base" },
+      },
+      {
+        ...run,
+        name: gate.name,
+        revision: base,
+        runId: "gate-base",
+        side: "base",
+        outcome: "failed",
+        failureSha256,
+      },
+      {
+        ...run,
+        name: filter.name,
+        revision: head,
+        runId: "filter-head",
+        outcome: "passed",
+      },
+      {
+        ...run,
+        name: lookup.name,
+        revision: head,
+        runId: "lookup-head",
+        outcome: "passed",
+      },
+    ];
+  };
+
+  for (const [prepared, current] of [
+    [withOmission, explicit],
+    [withExplicit, omitted],
+  ] as const) {
+    for (const report of await reportBoth(
+      prepared,
+      current,
+      [],
+      observations,
+    )) {
+      assert.ok("evidence" in report && report.evidence);
+      assert.equal(report.evidence.verdict, "No blocking findings");
+      assert.ok(
+        report.evidence.checks.every(
+          ({ planChange }) => planChange === "unchanged",
+        ),
+      );
+      const gateCheck = report.evidence.checks.find(
+        ({ name }) => name === gate.name,
+      );
+      assert.equal(gateCheck?.status, "failed");
+      assert.equal(gateCheck?.isSettled, true);
+    }
+  }
+
+  for (const [checks, changedName] of [
+    [[gate, { ...filter, mustPass: true }, lookup], filter.name],
+    [[gate, filter, { ...lookup, allowsUnrelatedFailure: true }], lookup.name],
+    [[{ ...gate, allowsUnrelatedFailure: false }, filter, lookup], gate.name],
+    [
+      [{ ...gate, relevantHeadChecks: [filter.name] }, filter, lookup],
+      gate.name,
+    ],
+  ] as const) {
+    for (const report of await reportBoth(
+      withOmission,
+      { ...omitted, checks: [...checks] },
+      [],
+      observations,
+    )) {
+      assert.ok("evidence" in report && report.evidence);
+      assert.equal(report.evidence.verdict, "Changes requested");
+      assert.equal(
+        report.evidence.checks.find(({ name }) => name === changedName)
+          ?.planChange,
+        "obligation-changed",
+      );
+      assert.equal(
+        report.evidence.checks.find(({ name }) => name === gate.name)
+          ?.hasConfirmedFailure,
+        true,
+      );
+    }
+  }
+});
+
+test("both routes diagnose malformed base evidence without changing unrelated head results", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const { base, head } = await makeComparison(history, "");
+  const optional = { name: "Badge integration", isRequired: false };
+  const required = { name: "Badge filter", isRequired: true };
+  const approved = { ...supportingApproval, checks: [optional, required] };
+  const prepared = await prepareBoth(
+    history,
+    { kind: "range", base, head },
+    approved,
+  );
+  const unrelatedName = "Earlier badge test";
+  for (const row of [
+    { name: optional.name, side: "base", expected: "No blocking findings" },
+    { name: required.name, side: "base", expected: "No blocking findings" },
+    { name: unrelatedName, side: "base", expected: "No blocking findings" },
+    { name: optional.name, side: undefined, expected: "Inconclusive" },
+    { name: optional.name, side: "unknown", expected: "Inconclusive" },
+    { name: "", side: "base", expected: "Inconclusive" },
+  ] as const) {
+    const observations = (inputSha256: string): readonly CheckObservation[] => {
+      const prefix = {
+        inputSha256,
+        source: "observed",
+        outcome: "passed",
+        detail: "Fixture pass",
+        revision: head,
+      } as const;
+      const malformed = { ...prefix, name: row.name, runId: "bad-run" };
+      Object.assign(malformed, {
+        source: "invalid",
+        side: row.side,
+        revision: row.side === "base" ? base : head,
+      });
+      return [
+        { ...prefix, name: optional.name, runId: "optional-head" },
+        { ...prefix, name: required.name, runId: "required-head" },
+        malformed,
+      ];
+    };
+    for (const report of await reportBoth(
+      prepared,
+      approved,
+      [],
+      observations,
+    )) {
+      assert.ok("evidence" in report && report.evidence);
+      assert.equal(report.evidence.verdict, row.expected, JSON.stringify(row));
+      assert.equal(
+        report.evidence.checks.find(({ name }) => name === required.name)
+          ?.status,
+        "passed",
+      );
+      if (row.expected === "No blocking findings") {
+        assert.equal(report.evidence.checkCoverage, "complete");
+        assert.equal(
+          report.evidence.checks.find(({ name }) => name === optional.name)
+            ?.status,
+          "passed",
+        );
+        assert.deepEqual(report.evidence.invalidBaseObservations, {
+          recorded: [row.name],
+          current: [row.name],
+        });
+        assert.deepEqual(report.evidence.nextSteps, []);
+      } else {
+        assert.equal(report.evidence.checkCoverage, "incomplete");
+      }
     }
   }
 });

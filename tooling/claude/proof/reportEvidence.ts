@@ -5,6 +5,7 @@ import type {
   ReviewCheck,
 } from "../../review/assessEvidence.ts";
 import { createHistory } from "../../selection/testing/history/createHistory.ts";
+import { pinnedClipFinding } from "../../selection/testing/pinnedClipFinding.ts";
 import { prepareReview } from "../prepareReview.ts";
 import { type CurrentReviewContext, ReviewContext } from "../reviewContext.ts";
 import { serializeReview } from "../reviewPacket.ts";
@@ -22,15 +23,9 @@ const tracked = "refs/heads/evidence-head";
 const verification = "Verify feed visibility";
 const optional = "Run performance checks";
 const checks: readonly ReviewCheck[] = [
-  { name: verification, isRequired: true },
+  { name: verification, isRequired: true, mustPass: true },
   { name: optional, isRequired: false },
 ];
-const blocker = {
-  kind: "blocker",
-  location: "src/pinned.sql:1",
-  impact: "A muted pinned clip appears in the feed.",
-  nextStep: "Exclude muted clips in the query.",
-} as const;
 const suggestion = {
   kind: "suggestion",
   location: "src/feed.sql:1",
@@ -71,6 +66,7 @@ export async function verifyReportEvidence(
   assert.equal(clean.kind, "prepared");
   assert.equal(defective.kind, "prepared");
   const cleanFixture = makeReviewFixture(clean.input, [suggestion]);
+  const blocker = pinnedClipFinding(defective.input.change.comparison.head);
   const defectiveFixture = makeReviewFixture(defective.input, [blocker]);
 
   await checkCurrentAndIncomplete(cleanFixture, defectiveFixture);
@@ -134,6 +130,7 @@ function makeReviewFixture(
     name: verification,
     inputSha256: packet.sha256,
     runId: "scripted-run-1",
+    source: "supplied" as const,
     outcome: "passed",
     detail: "Scripted fixture observation.",
   };
@@ -183,7 +180,9 @@ async function checkCurrentAndIncomplete(
   });
   assert.equal(mixed.kind, "review");
   assert.equal(mixed.result.verdict, "Changes requested");
-  assert.deepEqual(mixed.evidence.currentFindings, [blocker]);
+  assert.deepEqual(mixed.evidence.currentFindings, [
+    pinnedClipFinding(defective.input.change.comparison.head),
+  ]);
   assert.equal(
     mixed.evidence.checks.find(({ name }) => name === verification)?.status,
     "missing",

@@ -1,23 +1,38 @@
+import { isDeepStrictEqual } from "node:util";
+import type { z } from "zod";
 import type { Applicability } from "./assessEvidence.ts";
+import {
+  type CheckObligation,
+  type CheckRun,
+  hasEquivalentObligation,
+} from "./checkEvidence.ts";
+import {
+  type CheckSnapshots,
+  hasLinkedRun,
+  hasVerifiedUnrelatedFailure,
+  isHeadRun,
+} from "./explainFailure.ts";
+import { type Fault, toFindingSha256 } from "./Finding.ts";
 
-export interface ReviewCheck {
-  readonly name: string;
-  readonly isRequired: boolean;
-}
-
-export interface CheckObservation {
-  readonly name: string;
-  readonly inputSha256: string;
-  readonly runId: string;
-  readonly outcome: "passed" | "failed";
-  readonly detail: string;
-}
+export type ReviewCheck = CheckObligation;
+export type CheckObservation = Readonly<z.infer<typeof CheckRun>>;
 
 export interface Observations {
   readonly entries: readonly CheckObservation[];
   readonly invalidNames: readonly string[];
+  readonly invalidBaseNames?: readonly string[];
   readonly hasInvalidEntries: boolean;
   readonly hasUnidentifiedEntries: boolean;
+}
+
+export function hasWellFormedHeadObservations(
+  observations: Observations | undefined,
+): boolean {
+  return (
+    observations !== undefined &&
+    observations.invalidNames.length === 0 &&
+    !observations.hasUnidentifiedEntries
+  );
 }
 
 type PlanChange =
@@ -32,6 +47,9 @@ type Status =
   | "failed"
   | "missing"
   | "skipped"
+  | "interrupted"
+  | "incomplete"
+  | "claimed"
   | "stale"
   | "invalid"
   | "duplicate"
@@ -47,6 +65,10 @@ export interface AssessedCheck {
   readonly name: string;
   readonly wasRequired: boolean | undefined;
   readonly isRequired: boolean | undefined;
+  readonly recordedObligation: ReviewCheck | undefined;
+  readonly currentObligation: ReviewCheck | undefined;
+  readonly recordedRuns: readonly PresentedRun[];
+  readonly currentRuns: readonly PresentedRun[];
   readonly planChange: PlanChange;
   readonly status: Status;
   readonly recorded: CheckObservation | undefined;
@@ -54,18 +76,22 @@ export interface AssessedCheck {
   readonly recordedProblem: ObservationProblem | undefined;
   readonly currentProblem: ObservationProblem | undefined;
   readonly hasConfirmedFailure: boolean;
+  readonly isSettled: boolean;
   readonly nextStep: string | undefined;
 }
 
-interface AssessCheckInput {
+interface PresentedRun {
+  readonly observation: CheckObservation;
+  readonly isLinked: boolean;
+}
+
+interface AssessCheckInput extends CheckSnapshots {
   readonly name: string;
   readonly applicability: Applicability;
-  readonly inputSha256: string;
   readonly recordedCheck: ReviewCheck | undefined;
   readonly currentCheck: ReviewCheck | undefined;
   readonly hasCurrentPlan: boolean;
-  readonly recordedChecks: Observations;
-  readonly currentChecks: Observations | undefined;
+  readonly currentFaults: readonly Fault[];
 }
 
 export function assessCheck(input: AssessCheckInput): AssessedCheck {
@@ -78,23 +104,44 @@ export function assessCheck(input: AssessCheckInput): AssessedCheck {
     currentCheck,
     recordedCheck,
   } = input;
-  const recorded = inspectObservation(recordedChecks, name, inputSha256);
-  const current = inspectObservation(currentChecks, name, inputSha256);
+  const recorded = inspectObservation(recordedChecks, input);
+  const current = inspectObservation(currentChecks, input);
   const planChange = getPlanChange(input);
-  const conflict = findRunConflict({
-    name,
-    inputSha256,
-    recordedChecks,
-    currentChecks,
-  });
+  const conflict = findRunConflict(input);
   const issue =
     conflict?.kind ?? current.problem?.kind ?? recorded.problem?.kind;
+  const failedRun =
+    current.observation?.outcome === "failed" &&
+    current.observation.source !== "claimed"
+      ? current.observation
+      : undefined;
+  const failure =
+    failedRun &&
+    recorded.observation &&
+    sameObservation(failedRun, recorded.observation)
+      ? failedRun.failureEvidence
+      : undefined;
+  const hasVerifiedUnrelatedCause =
+    failure?.kind === "unrelated" &&
+    failedRun !== undefined &&
+    hasVerifiedUnrelatedFailure(failedRun, input);
+  const hasApprovedException =
+    currentCheck?.allowsUnrelatedFailure === true &&
+    recordedCheck?.allowsUnrelatedFailure === true &&
+    hasVerifiedUnrelatedCause;
+  const isNonFailingOptional =
+    currentCheck?.isRequired === false &&
+    planChange === "unchanged" &&
+    !current.hasFailure &&
+    !recorded.hasFailure;
   const hasConfirmedFailure =
     issue === undefined &&
     applicability === "current" &&
-    recordedCheck !== undefined &&
-    currentCheck !== undefined &&
-    current.observation?.outcome === "failed";
+    recordedCheck?.mustPass === true &&
+    currentCheck?.mustPass === true &&
+    current.observation?.outcome === "failed" &&
+    current.observation.source !== "claimed" &&
+    !hasApprovedException;
   const status =
     issue ??
     getStatus({
@@ -103,17 +150,38 @@ export function assessCheck(input: AssessCheckInput): AssessedCheck {
       planChange,
       applicability,
       canSkip:
-        currentCheck?.isRequired === false &&
-        currentChecks?.hasInvalidEntries === false &&
-        !recordedChecks.hasInvalidEntries &&
-        !current.hasEntry &&
-        !recorded.hasEntry,
+        isNonFailingOptional &&
+        hasWellFormedHeadObservations(currentChecks) &&
+        hasWellFormedHeadObservations(recordedChecks),
     });
+  const isExplainedFailure =
+    hasApprovedException ||
+    (currentCheck?.isRequired === false && hasVerifiedUnrelatedCause) ||
+    (failure?.kind === "reported finding" &&
+      input.currentFaults.some(
+        (finding) =>
+          toFindingSha256({ inputSha256, finding }) === failure.findingSha256,
+      ));
+  const isSettled =
+    status === "passed" ||
+    status === "skipped" ||
+    (applicability === "current" &&
+      isNonFailingOptional &&
+      (status === "interrupted" ||
+        status === "incomplete" ||
+        status === "claimed" ||
+        status === "duplicate" ||
+        status === "conflicting")) ||
+    (status === "failed" && isExplainedFailure);
 
   return {
     name,
     wasRequired: recordedCheck?.isRequired,
     isRequired: currentCheck?.isRequired,
+    recordedObligation: recordedCheck,
+    currentObligation: currentCheck,
+    recordedRuns: recorded.runs,
+    currentRuns: current.runs,
     planChange,
     status,
     recorded: recorded.observation,
@@ -121,11 +189,13 @@ export function assessCheck(input: AssessCheckInput): AssessedCheck {
     recordedProblem: conflict ?? recorded.problem,
     currentProblem: conflict ?? current.problem,
     hasConfirmedFailure,
+    isSettled,
     nextStep: getNextStep({
       name,
       status,
       planChange,
       hasCurrentFailure: hasConfirmedFailure,
+      isSettled,
     }),
   };
 }
@@ -145,7 +215,7 @@ function getPlanChange({
     return "removed";
   }
 
-  return recordedCheck.isRequired === currentCheck.isRequired
+  return hasEquivalentObligation(recordedCheck, currentCheck)
     ? "unchanged"
     : "obligation-changed";
 }
@@ -153,21 +223,28 @@ function getPlanChange({
 interface InspectedObservation {
   readonly observation?: CheckObservation | undefined;
   readonly problem?: ObservationProblem;
-  readonly hasEntry: boolean;
+  readonly hasFailure: boolean;
+  readonly runs: readonly PresentedRun[];
 }
 
 function inspectObservation(
   observations: Observations | undefined,
-  name: string,
-  inputSha256: string,
+  input: AssessCheckInput,
 ): InspectedObservation {
-  const matches =
+  const { name } = input;
+  const entries =
     observations?.entries.filter((item) => item.name === name) ?? [];
+  const runs = entries.map((observation) => ({
+    observation,
+    isLinked: hasLinkedRun(observation, input),
+  }));
+  const matches = entries.filter(isHeadRun);
   const [first, second] = matches;
   if (observations?.invalidNames.includes(name)) {
     return {
       problem: { kind: "invalid", runIds: matches.map(({ runId }) => runId) },
-      hasEntry: true,
+      hasFailure: matches.some(({ outcome }) => outcome === "failed"),
+      runs,
     };
   }
   if (first && second) {
@@ -178,13 +255,15 @@ function inspectObservation(
           : "conflicting",
         runIds: [...new Set(matches.map(({ runId }) => runId))],
       },
-      hasEntry: true,
+      hasFailure: matches.some(({ outcome }) => outcome === "failed"),
+      runs,
     };
   }
 
   return {
-    observation: first?.inputSha256 === inputSha256 ? first : undefined,
-    hasEntry: first !== undefined,
+    observation: first && hasLinkedRun(first, input) ? first : undefined,
+    hasFailure: first?.outcome === "failed",
+    runs,
   };
 }
 
@@ -203,32 +282,35 @@ function getStatus({
   applicability,
   canSkip,
 }: CheckStatusInput): Status {
-  if (!recorded || !current || applicability === "unverified") {
-    return canSkip && planChange === "unchanged" ? "skipped" : "missing";
+  if (
+    applicability === "current" &&
+    canSkip &&
+    planChange === "unchanged" &&
+    (!current || !recorded || !sameObservation(recorded, current))
+  ) {
+    return "skipped";
   }
-  if (applicability === "stale" || !sameObservation(recorded, current)) {
+  if (!recorded || !current || applicability === "unverified") {
+    return "missing";
+  }
+  if (applicability === "stale" || !sameRunResult(recorded, current)) {
     return "stale";
   }
 
-  return current.outcome;
+  return current.source === "claimed" ? "claimed" : current.outcome;
 }
 
-type RunConflictInput = Pick<
-  AssessCheckInput,
-  "name" | "inputSha256" | "recordedChecks" | "currentChecks"
->;
-
 function findRunConflict(
-  input: RunConflictInput,
+  input: AssessCheckInput,
 ): ObservationProblem | undefined {
-  const { name, inputSha256, recordedChecks, currentChecks } = input;
+  const { name, recordedChecks, currentChecks } = input;
   const isBound = (entry: CheckObservation) =>
-    entry.name === name && entry.inputSha256 === inputSha256;
+    entry.name === name && isHeadRun(entry) && hasLinkedRun(entry, input);
   const before = recordedChecks.entries.filter(isBound);
   const now = currentChecks?.entries.filter(isBound) ?? [];
   const conflicts = before.filter((entry) =>
     now.some(
-      (other) => other.runId === entry.runId && !sameObservation(entry, other),
+      (other) => other.runId === entry.runId && !sameRunResult(entry, other),
     ),
   );
   if (conflicts.length === 0) {
@@ -241,16 +323,35 @@ function findRunConflict(
   };
 }
 
-function sameObservation(first: CheckObservation, second: CheckObservation) {
-  return (
-    first.inputSha256 === second.inputSha256 &&
-    first.runId === second.runId &&
-    first.outcome === second.outcome &&
-    first.detail === second.detail
-  );
+function sameRunResult(
+  first: CheckObservation,
+  second: CheckObservation,
+): boolean {
+  if (first.outcome === "failed" && second.outcome === "failed") {
+    const {
+      failureEvidence: _firstExplanation,
+      failureSha256: _firstFingerprint,
+      ...firstResult
+    } = first;
+    const {
+      failureEvidence: _secondExplanation,
+      failureSha256: _secondFingerprint,
+      ...secondResult
+    } = second;
+    return sameObservation(firstResult, secondResult);
+  }
+
+  return sameObservation(first, second);
 }
 
-type NextStepInput = Pick<AssessedCheck, "name" | "status" | "planChange"> & {
+function sameObservation(first: CheckObservation, second: CheckObservation) {
+  return isDeepStrictEqual(first, second);
+}
+
+type NextStepInput = Pick<
+  AssessedCheck,
+  "name" | "status" | "planChange" | "isSettled"
+> & {
   readonly hasCurrentFailure: boolean;
 };
 
@@ -259,6 +360,7 @@ function getNextStep({
   status,
   planChange,
   hasCurrentFailure,
+  isSettled,
 }: NextStepInput) {
   if (hasCurrentFailure) {
     return `Address the current failure in ${name} and verify again.`;
@@ -276,7 +378,10 @@ function getNextStep({
   if (planChange !== "unchanged") {
     return `Reconcile ${name} with the current check plan and record the review again.`;
   }
-  if (status === "stale" || status === "missing") {
+  if (status === "failed" && !isSettled) {
+    return `Ask the verifier to explain the failure in ${name} with linked evidence.`;
+  }
+  if (!isSettled) {
     return `Obtain a current, bound result for ${name} and record the review again.`;
   }
 

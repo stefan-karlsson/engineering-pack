@@ -237,6 +237,7 @@ async function run(name: Case): Promise<void> {
     assets,
     review: {
       packet,
+      head: review.input.change.comparison.head,
       recheck: review.finish,
       move: () => history.point("refs/heads/review-fixture", "pinned"),
     },

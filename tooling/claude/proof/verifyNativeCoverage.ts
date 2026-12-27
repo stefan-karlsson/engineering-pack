@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { isBlockingFinding } from "../../review/Finding.ts";
 import { findNativeReply, handBackCheck } from "../nativeInvocation.ts";
 import type { CurrentReviewContext } from "../reviewContext.ts";
 import { finishReport } from "../reviewReport.ts";
@@ -109,7 +110,7 @@ async function verifyVariant({
     variant.label,
   );
   assert.equal(
-    report.evidence.currentFindings.some(({ kind }) => kind === "blocker"),
+    report.evidence.currentFindings.some(isBlockingFinding),
     hasBlocker,
     variant.label,
   );

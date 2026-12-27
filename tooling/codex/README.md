@@ -51,7 +51,9 @@ freshness check. A moved tracked ref makes its earlier results historical.
 Full commit IDs keep their original comparison when a branch moves. Missing
 approval or mismatched input withholds the report. An observed fixture check
 failure can keep a simulated verdict at **Changes requested** while another
-required check is missing. The simulation runs no project checks.
+required check is missing. The simulation runs no project checks. Its findings use the same
+[shared rules](../claude/README.md#report-findings) as the Claude Code
+offline report.
 
 ## Replay the contributor proof
 
