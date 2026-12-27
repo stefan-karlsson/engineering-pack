@@ -32,6 +32,23 @@ Change to review:
 
 To pass the skill on to someone else, run `pnpm build` and copy `dist/skills/review-change`. That copy includes the licence and the notice.
 
+### Use your team's approved copy
+
+Pull the files your team reviewed, then open the repository root in your client
+and accept folder trust only if you trust the repository. Look for
+`engineering-pack.lock.json` in the repository to see the approved version
+and which files it owns. Restart the client after changing projects or pulling a
+pack update. Use `/review-change` in Claude Code or `$review-change` in Codex,
+and supply the diff and approved requirements. The client you already use is
+enough.
+
+If your client also lists a personal copy, resolve that overlap with its owner
+before asking for review. The project record shows what the team approved.
+The client's skill list and the loaded instructions show what the session can
+use. Both independent-review routes stay disabled.
+
+Maintainers can [prepare and verify the project files](tooling/distribution/README.md).
+
 ### Try the Claude Code skill
 
 In a disposable trusted project, copy `dist/claude/.claude/skills/review-change` to `.claude/skills/review-change` after inspecting the files and checking for an existing skill with that name. Start Claude Code from the project and invoke `/review-change`. Supply the exact committed comparison and approved requirements in the conversation. The generated skill and references are Markdown. Developers need only their existing Claude Code installation for this manual route.

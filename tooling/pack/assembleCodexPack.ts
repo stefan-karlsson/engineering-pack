@@ -6,7 +6,7 @@ export const codexLauncherPath = "codex/.codex/review-change.sh";
 export const isolationStop =
   "Independent Codex review is unavailable. Verify matching writable and restricted controls under the normal sandbox, then obtain separate maintainer approval before enabling mandatory review.";
 
-const launcher = `#!/bin/sh
+export const codexLauncher = `#!/bin/sh
 printf '%s\\n' '${isolationStop}' >&2
 exit 3
 `;
@@ -23,6 +23,6 @@ export function assembleCodexPack(
           path: `${native}${path}`,
           content,
         })),
-        { path: codexLauncherPath, content: launcher },
+        { path: codexLauncherPath, content: codexLauncher },
       ];
 }
