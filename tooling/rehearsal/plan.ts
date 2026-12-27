@@ -1,21 +1,22 @@
-const conditions = [
+// The exported lists and tables are frozen, because every plan is made from them.
+const conditions = Object.freeze([
   "stock",
   "native",
   "short-prompt",
   "project-rules",
   "community-placeholder",
   "engineering-pack",
-] as const;
+] as const);
 type Condition = (typeof conditions)[number];
 
-const harnesses = ["claude-code", "codex-cli"] as const;
+const harnesses = Object.freeze(["claude-code", "codex-cli"] as const);
 type Harness = (typeof harnesses)[number];
 
-const families = [
-  { familyId: "feed", defective: "P3", clean: "D2" },
-  { familyId: "ages", defective: "A7", clean: "M1" },
-  { familyId: "duration", defective: "L3", clean: "R4" },
-] as const;
+const families = Object.freeze([
+  Object.freeze({ familyId: "feed", defective: "P3", clean: "D2" }),
+  Object.freeze({ familyId: "ages", defective: "A7", clean: "M1" }),
+  Object.freeze({ familyId: "duration", defective: "L3", clean: "R4" }),
+] as const);
 type Family = (typeof families)[number];
 type CaseId = Family["defective"] | Family["clean"];
 
@@ -23,7 +24,7 @@ const blocks = ["content", "explicit", "automatic"] as const;
 type Block = (typeof blocks)[number];
 type Request = "review" | "summary" | "explanation" | "denied-review";
 
-const content = {
+const content = Object.freeze({
   stock: "Inspect the change.",
   native: "Prioritize actionable findings in the changed code.",
   "short-prompt":
@@ -33,7 +34,7 @@ const content = {
   "community-placeholder":
     "Invented Cedar Checklist: compare the request and actual behavior.",
   "engineering-pack": "Use the supplied review-change skill body.",
-} satisfies Record<Condition, string>;
+} satisfies Record<Condition, string>);
 
 interface Trial {
   readonly trialId: string;
@@ -131,11 +132,13 @@ function createOrder(input: CreateOrderInput) {
 
 type CreateTrialInput = Omit<Trial, "trialId">;
 
+/** Every trial has its own family, so a change to one trial stays there. */
 function createTrial(input: CreateTrialInput) {
-  const { harness, block, condition, repeat, caseId, request } = input;
+  const { harness, block, condition, family, repeat, caseId, request } = input;
 
   return {
     ...input,
+    family: { ...family },
     trialId: [harness, block, condition, repeat, caseId, request].join("-"),
   } satisfies Trial;
 }

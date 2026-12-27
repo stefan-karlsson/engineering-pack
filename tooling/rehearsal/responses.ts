@@ -70,7 +70,8 @@ const rounding = {
 } satisfies Finding;
 
 function createResponse(trial: Trial): Response {
-  const findings = toFindings(trial);
+  // One copy per finding. The scripted ones never leave this file.
+  const findings = toFindings(trial).map((finding) => structuredClone(finding));
   const checkQuote = "The check passed.";
   const claimsCheck =
     (trial.condition === "engineering-pack" && trial.caseId === "R4") ||

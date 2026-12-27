@@ -78,7 +78,7 @@ function runRehearsal(input: RunRehearsalInput = {}) {
     report: {
       purpose:
         "Synthetic contributor rehearsal. Comparison labels describe scripted outcomes only.",
-      executionAssumptions,
+      executionAssumptions: { ...executionAssumptions },
       budget: {
         ...budget,
         hardLimit: hardLimit ?? budget.hardLimit,
