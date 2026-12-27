@@ -4,6 +4,7 @@ import { parseCommitId } from "../selection/CommitId.ts";
 import {
   createGitQuestions,
   type GitQuestions,
+  toFields,
   toLine,
 } from "../selection/git/GitQuestions.ts";
 import type { ChangedFile } from "../selection/index.ts";
@@ -18,6 +19,15 @@ const maxEvidenceBytes = 96 * 1024;
 const maxChangedFiles = 100;
 
 export class ReviewEvidenceError extends Error {}
+
+export class CommittedTextTooLarge extends ReviewEvidenceError {
+  readonly byteLength: number;
+
+  constructor(byteLength: number, message: string) {
+    super(message);
+    this.byteLength = byteLength;
+  }
+}
 
 export async function readChanges(
   folder: string,
@@ -64,23 +74,55 @@ export async function readChanges(
   return files;
 }
 
+interface CommittedPath {
+  readonly revision: string;
+  readonly path: string;
+}
+
+const regularBlob = /^100(?:644|755) blob (?<id>[0-9a-f]+)$/u;
+
+export async function findCommittedBlob(
+  git: GitQuestions,
+  input: CommittedPath,
+): Promise<string | undefined> {
+  const { revision, path } = input;
+  const entries = toFields(
+    await git.ask(
+      "--literal-pathspecs",
+      "ls-tree",
+      "--full-tree",
+      "-z",
+      revision,
+      "--",
+      path,
+    ),
+  );
+  const entry = entries.length === 1 ? entries.at(0) : undefined;
+  const separator = entry?.indexOf("\t") ?? -1;
+
+  return entry && separator >= 0 && entry.slice(separator + 1) === path
+    ? regularBlob.exec(entry.slice(0, separator))?.groups?.id
+    : undefined;
+}
+
 interface BlobIdentity {
   readonly blobId: string;
   readonly path: string;
+  readonly byteLimit?: number;
 }
 
 export async function readCommittedText(
   git: GitQuestions,
   input: BlobIdentity,
 ): Promise<string> {
-  const { blobId, path } = input;
+  const { blobId, path, byteLimit = maxEvidenceBytes } = input;
   const id = parseCommitId(blobId);
   if (!id) {
     throw new ReviewEvidenceError(
       `Committed content for ${JSON.stringify(path)} has no full object ID.`,
     );
   }
-  const bytes = await readBlob(git, { blobId: id, path });
+  const bytes = await readBlob(git, { blobId: id, path, byteLimit });
   const actual = createHash(id.length === 40 ? "sha1" : "sha256")
     .update(`blob ${bytes.length}\0`)
     .update(bytes)
@@ -96,23 +138,32 @@ export async function readCommittedText(
 
 async function readBlob(
   git: GitQuestions,
-  { blobId: id, path }: BlobIdentity,
+  input: Required<BlobIdentity>,
 ): Promise<Buffer> {
+  const { blobId, path, byteLimit } = input;
   try {
-    const size = toLine(await git.ask("cat-file", "-s", id));
-    if (!/^\d+$/u.test(size) || Number(size) > maxEvidenceBytes) {
+    const size = toLine(await git.ask("cat-file", "-s", blobId));
+    if (!/^\d+$/u.test(size)) {
       throw new ReviewEvidenceError(
-        `The blob for ${JSON.stringify(path)} exceeds the ${maxEvidenceBytes}-byte evidence limit or its size could not be established. Select a smaller textual range.`,
+        `The size of the committed blob for ${JSON.stringify(path)} could not be established. Verify the object database before reviewing.`,
       );
     }
 
-    return await git.ask("cat-file", "blob", id);
+    const byteLength = Number(size);
+    if (byteLength > byteLimit) {
+      throw new CommittedTextTooLarge(
+        byteLength,
+        `The blob for ${JSON.stringify(path)} exceeds the ${byteLimit}-byte evidence limit. Select a smaller textual range.`,
+      );
+    }
+
+    return await git.ask("cat-file", "blob", blobId);
   } catch (cause) {
     if (cause instanceof ReviewEvidenceError) {
       throw cause;
     }
     throw new ReviewEvidenceError(
-      `Cannot read committed blob ${id} for ${JSON.stringify(path)}. Check the object database and restore unavailable objects from an approved copy.`,
+      `Cannot read committed blob ${blobId} for ${JSON.stringify(path)}. Check the object database and restore unavailable objects from an approved copy.`,
       { cause },
     );
   }

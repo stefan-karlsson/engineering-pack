@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Digest, parseObservations } from "../claude/reviewContext.ts";
 import { assessEvidence, type ReviewBasis } from "../review/assessEvidence.ts";
 import { toSourceCoverage } from "../review/readRepositoryContext.ts";
+import { toSupportingCoverage } from "../review/readSupportingEvidence.ts";
 import {
   describeConflicts,
   describeSourceProblem,
@@ -79,6 +80,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
       identity.requirements,
     ),
     sourceCoverage: toSourceCoverage(identity.repositoryContext),
+    supportingCoverage: toSupportingCoverage(identity.supportingEvidence),
     packVersion: identity.packVersion,
     packDigest: identity.packDigest,
     policySha256: identity.policySha256,
@@ -118,6 +120,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     currentChecks: current.checks,
     findings: proposal.data.findings,
     isReviewComplete: proposal.data.isReviewComplete,
+    hasSupportingGaps: identity.supportingEvidence.status === "incomplete",
   });
 
   const problems = [freshness.reason, current.problem].filter(

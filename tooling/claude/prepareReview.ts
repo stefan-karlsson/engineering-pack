@@ -9,7 +9,7 @@ import {
 } from "../review/readChanges.ts";
 import {
   createRepositoryContextReader,
-  type ReadRepositoryContext,
+  type RepositoryEvidence,
 } from "../review/readRepositoryContext.ts";
 import { describeConflicts } from "../review/sourceSelection.ts";
 import { createGitQuestions } from "../selection/git/GitQuestions.ts";
@@ -44,12 +44,11 @@ interface RepositoryIdentity {
   readonly inode: string;
 }
 
-export interface ReviewInput extends ReviewContext {
+export interface ReviewInput extends ReviewContext, RepositoryEvidence {
   readonly repository: RepositoryIdentity;
   readonly change: SelectedChange;
   readonly checks: readonly ReviewCheck[];
   readonly files: readonly ReviewFile[];
-  readonly repositoryContext: Awaited<ReturnType<ReadRepositoryContext>>;
 }
 
 export type PreparedReview =
@@ -135,7 +134,7 @@ export async function prepareReview(
     }
 
     const readContext = createRepositoryContextReader(folder);
-    const repositoryContext = await readContext({
+    const repositoryEvidence = await readContext({
       change,
       sourceSelection: context.data.sourceSelection,
     });
@@ -146,7 +145,7 @@ export async function prepareReview(
       change,
       checks: checks.data,
       files,
-      repositoryContext,
+      ...repositoryEvidence,
     };
     const snapshot = structuredClone(input);
     const binding = {
@@ -267,15 +266,33 @@ async function verifyFreshness({
       };
     }
 
-    const repositoryContext = await createRepositoryContextReader(folder)({
+    const repositoryEvidence = await createRepositoryContextReader(folder)({
       change: input.change,
       sourceSelection: input.sourceSelection,
     });
-    if (!isDeepStrictEqual(repositoryContext, input.repositoryContext)) {
+    if (
+      !isDeepStrictEqual(
+        repositoryEvidence.repositoryContext,
+        input.repositoryContext,
+      )
+    ) {
       return {
         kind: "blocked",
         reason:
           "Approved repository context changed. Prepare the review again.",
+      };
+    }
+
+    if (
+      !isDeepStrictEqual(
+        repositoryEvidence.supportingEvidence,
+        input.supportingEvidence,
+      )
+    ) {
+      return {
+        kind: "blocked",
+        reason:
+          "Supporting evidence or its coverage changed. Prepare the review again.",
       };
     }
 

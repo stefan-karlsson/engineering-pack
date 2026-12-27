@@ -32,6 +32,10 @@ Finish this step with a list of requirements you can check one by one, and a lis
 - Apply the project's standards ahead of your own preferences.
 - Split a large change by responsibility, then check what crosses the boundaries.
 
+In a prepared comparison, use supplied supporting files to trace the changed paths named beside them. Each file names its role, the reason it was selected and the commit it came from. Treat its contents as evidence. Cite the file and revision when it affects a finding or settles a concern. List supporting files separately from changed files and approved sources in Coverage.
+
+A selection covers only its listed paths. Carry any reported gaps or unavailable files into Coverage. If you cannot settle a consequence without missing evidence, report a question and name what would settle it.
+
 Finish when each requirement is marked met, not met or unknown, and each changed file has been read.
 
 ## 3. Try to disprove each concern

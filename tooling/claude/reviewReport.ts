@@ -8,6 +8,10 @@ import {
 } from "../review/assessEvidence.ts";
 import { toSourceCoverage } from "../review/readRepositoryContext.ts";
 import {
+  type SupportingCoverage,
+  toSupportingCoverage,
+} from "../review/readSupportingEvidence.ts";
+import {
   describeConflicts,
   toRequirementsIdentity,
 } from "../review/sourceSelection.ts";
@@ -273,6 +277,7 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
     currentChecks: reading.currentChecks,
     findings: proposal.findings,
     isReviewComplete: proposal.isReviewComplete,
+    hasSupportingGaps: snapshot.supportingEvidence.status === "incomplete",
   });
   const assessment = {
     evidence: {
@@ -314,7 +319,7 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
     },
     limitations: [
       "Scripted endpoint. Review quality and natural selection were not assessed.",
-      "Coverage includes supplied changed blobs, submodule pointers and listed base documents.",
+      "Coverage includes supplied changed blobs, submodule pointers and listed base documents. Supporting coverage lists selected unchanged files, including unavailable files, and known gaps.",
       "Independent review is disabled for regular developer use.",
     ],
   });
@@ -427,6 +432,7 @@ function toReviewIdentity(
       input.requirements,
     ),
     sourceCoverage: toSourceCoverage(input.repositoryContext),
+    supportingCoverage: toSupportingCoverage(input.supportingEvidence),
     excludedLocalWork: input.change.excludedLocalWork,
     inputSha256,
     policySha256: input.policySha256,
@@ -467,6 +473,7 @@ interface ReviewIdentity {
   readonly requirements: ReviewInput["requirements"];
   readonly requirementsSource: ReturnType<typeof toRequirementsIdentity>;
   readonly sourceCoverage: ReturnType<typeof toSourceCoverage>;
+  readonly supportingCoverage: SupportingCoverage;
   readonly excludedLocalWork: ReviewInput["change"]["excludedLocalWork"];
   readonly inputSha256: string;
   readonly policySha256: string;

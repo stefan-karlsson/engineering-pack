@@ -45,6 +45,7 @@ function inputFor(route: ReviewRoute, requirement: string): ReviewInput {
     }),
     files: [],
     repositoryContext: [],
+    supportingEvidence: { status: "unselected", entries: [], gaps: [] },
   };
 }
 

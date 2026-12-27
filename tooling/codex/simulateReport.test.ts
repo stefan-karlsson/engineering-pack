@@ -49,7 +49,10 @@ async function prepare(
     {
       repository: createAnsweringRepository(answers),
       identify,
-      readContext: async () => [],
+      readContext: async () => ({
+        repositoryContext: [],
+        supportingEvidence: { status: "unselected", entries: [], gaps: [] },
+      }),
       readFiles: async () => [
         { path: "feed.sql", after: "select id from clips;" },
       ],

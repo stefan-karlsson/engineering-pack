@@ -1,8 +1,16 @@
 import { Buffer } from "node:buffer";
 import { hash } from "node:crypto";
-import { createGitQuestions, toFields } from "../selection/git/GitQuestions.ts";
+import { createGitQuestions } from "../selection/git/GitQuestions.ts";
 import type { SelectedChange } from "../selection/index.ts";
-import { ReviewEvidenceError, readCommittedText } from "./readChanges.ts";
+import {
+  findCommittedBlob,
+  ReviewEvidenceError,
+  readCommittedText,
+} from "./readChanges.ts";
+import {
+  readSupportingEvidence,
+  type SupportingEvidence,
+} from "./readSupportingEvidence.ts";
 import type { SourceSelection } from "./sourceSelection.ts";
 
 interface RepositoryContextInput {
@@ -12,7 +20,12 @@ interface RepositoryContextInput {
 
 export type ReadRepositoryContext = (
   input: RepositoryContextInput,
-) => Promise<readonly RepositoryContextSource[]>;
+) => Promise<RepositoryEvidence>;
+
+export interface RepositoryEvidence {
+  readonly repositoryContext: readonly RepositoryContextSource[];
+  readonly supportingEvidence: SupportingEvidence;
+}
 
 interface RepositoryContextSource {
   readonly kind: SourceSelection["repository"][number]["kind"];
@@ -24,7 +37,6 @@ interface RepositoryContextSource {
   readonly hasProposedEdit: boolean;
 }
 
-const regularBlob = /^100(?:644|755) blob (?<id>[0-9a-f]+)$/u;
 const maxContextBytes = 96 * 1024;
 
 export function createRepositoryContextReader(
@@ -39,23 +51,7 @@ export function createRepositoryContextReader(
     const sources: RepositoryContextSource[] = [];
     let remaining = maxContextBytes;
     for (const { kind, path } of sourceSelection.repository) {
-      const entries = toFields(
-        await git.ask(
-          "--literal-pathspecs",
-          "ls-tree",
-          "--full-tree",
-          "-z",
-          base,
-          "--",
-          path,
-        ),
-      );
-      const entry = entries.length === 1 ? entries.at(0) : undefined;
-      const separator = entry?.indexOf("\t") ?? -1;
-      const blobId =
-        entry && separator >= 0 && entry.slice(separator + 1) === path
-          ? regularBlob.exec(entry.slice(0, separator))?.groups?.id
-          : undefined;
+      const blobId = await findCommittedBlob(git, { revision: base, path });
       if (!blobId) {
         const headEdit = changed.has(path)
           ? " The proposed edit cannot supply its own approval."
@@ -88,7 +84,9 @@ export function createRepositoryContextReader(
       });
     }
 
-    return sources;
+    const supportingEvidence = await readSupportingEvidence(git, input);
+
+    return { repositoryContext: sources, supportingEvidence };
   };
 }
 

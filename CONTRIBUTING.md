@@ -89,6 +89,58 @@ preparation. Record an unresolved conflict found during review as a question.
 The packet excludes unlisted context and all local text. It lists local paths
 when the caller supplied a safe observation.
 
+### Select supporting files
+
+When a consequence depends on code outside the changed files, add
+`supporting` to the trusted `sourceSelection`. This example selects one caller and records one gap.
+
+```json
+{
+  "requirements": { "source": "Approved feed requirements", "revision": "CF-17 v2" },
+  "repository": [],
+  "supporting": {
+    "references": [
+      {
+        "path": "src/listFeed.mjs",
+        "changedPath": "src/formatCode.mjs",
+        "role": "caller",
+        "reason": "The caller relies on the formatter's default."
+      }
+    ],
+    "gaps": ["The feed integration test was outside the supplied selection."]
+  }
+}
+```
+
+Supply both arrays when `supporting` is present. Use at most 12 references
+and 12 gaps, with one reference per supporting path. Each reference names
+an unchanged path and a `changedPath` in the comparison. Both are exact
+repository-relative paths with forward slashes and without empty segments,
+`.`, `..` or Unicode control characters. Ordinary Unicode path names are valid.
+The role is `caller`, `test` or `consumer`. Each reason and gap must contain
+1 to 300 Unicode code points after trimming. A non-BMP character counts as
+one code point.
+
+Preparation reads the named regular files from the selected head commit.
+It follows reference order and includes up to 24 KiB (24,576 bytes) of
+UTF-8 supporting text in total. A file larger than the remaining budget,
+including one larger than the full budget, is unavailable and leaves the
+remaining budget for later references. Reports cite selected paths, roles,
+reasons, revisions and digests, and list unavailable files and known gaps.
+
+Omitting `supporting` yields `unselected`. Supplying empty `references`
+and `gaps` yields `provided` with zero entries. Both describe the supplied
+selection only. Preparation reads listed paths and does no discovery.
+An unavailable file or declared gap keeps an otherwise clear report
+inconclusive. A current blocker can still request changes.
+
+Both clients also cap the entire serialized launch argument at 96 KiB
+(98,304 bytes). This count includes JSON escaping, route wrapping and the
+terminating byte. An oversized argument blocks delivery and reports the
+measured size. Select a smaller committed range, shorten approved
+requirements, or reduce the supporting selection. Record any resulting gaps
+and prepare again.
+
 The same check covers both paths in
 [committedContext.test.ts](tooling/review/committedContext.test.ts). It
 exercises an unchanged policy, a policy edit, missing and conflicting

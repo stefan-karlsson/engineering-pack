@@ -1,5 +1,9 @@
 import { Buffer } from "node:buffer";
 import { hash } from "node:crypto";
+import {
+  describeArgumentLimit,
+  maxArgumentBytes,
+} from "../review/reviewArgument.ts";
 import type { ReviewInput, ReviewRoute } from "./prepareReview.ts";
 
 export interface ReviewPacket {
@@ -12,7 +16,7 @@ export type PacketOutcome =
   | { readonly kind: "packet"; readonly packet: ReviewPacket }
   | { readonly kind: "blocked"; readonly reason: string };
 
-export const maxArgumentBytes = 96 * 1024;
+export { maxArgumentBytes };
 
 export function serializeReview(input: ReviewInput): PacketOutcome {
   try {
@@ -36,7 +40,10 @@ function encodeReview(input: ReviewInput): PacketOutcome {
   if (argumentBytes > maxArgumentBytes) {
     return {
       kind: "blocked",
-      reason: `The serialized ${input.settings.route} input is ${argumentBytes} bytes. This proof accepts at most ${maxArgumentBytes} bytes. Select a smaller committed range or supply shorter approved requirements.`,
+      reason: describeArgumentLimit({
+        label: `Claude Code ${input.settings.route} input`,
+        argumentBytes,
+      }),
     };
   }
 

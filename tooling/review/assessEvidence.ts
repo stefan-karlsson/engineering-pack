@@ -15,6 +15,7 @@ export interface ReviewBasis {
   readonly requirements: readonly string[];
   readonly requirementsSourceSha256?: string;
   readonly repositorySourcesSha256?: string;
+  readonly supportingSelectionSha256?: string;
   readonly policySha256: string;
   readonly packVersion: string;
   readonly packDigest: string;
@@ -40,10 +41,16 @@ interface AssessEvidenceInput {
   readonly currentChecks: Observations | undefined;
   readonly findings: readonly Finding[];
   readonly isReviewComplete: boolean;
+  readonly hasSupportingGaps?: boolean;
 }
 
 type ChangedInput =
-  "comparison" | "requirements" | "policy" | "pack" | "settings";
+  | "comparison"
+  | "requirements"
+  | "policy"
+  | "supporting evidence"
+  | "pack"
+  | "settings";
 export type Applicability = "current" | "stale" | "unverified";
 type Verdict = "Changes requested" | "Inconclusive" | "No blocking findings";
 
@@ -90,6 +97,7 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
   const isIncomplete =
     applicability !== "current" ||
     !isReviewComplete ||
+    input.hasSupportingGaps === true ||
     checkCoverage === "incomplete";
 
   return {
@@ -133,6 +141,11 @@ function findChanges(
     recorded.repositorySourcesSha256 !== current.repositorySourcesSha256
   ) {
     changes.push("policy");
+  }
+  if (
+    recorded.supportingSelectionSha256 !== current.supportingSelectionSha256
+  ) {
+    changes.push("supporting evidence");
   }
   if (
     recorded.packVersion !== current.packVersion ||
@@ -239,6 +252,11 @@ function getRecoverySteps(
           "Ask the verifier for well-formed observations bound to this review.",
         ]),
     ...(isReviewComplete ? [] : ["Complete the missing review coverage."]),
+    ...(input.hasSupportingGaps
+      ? [
+          "Obtain the missing supporting evidence named in coverage before settling the affected behaviour.",
+        ]
+      : []),
   ];
 }
 

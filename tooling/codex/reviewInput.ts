@@ -13,7 +13,12 @@ import {
 import {
   createRepositoryContextReader,
   type ReadRepositoryContext,
+  type RepositoryEvidence,
 } from "../review/readRepositoryContext.ts";
+import {
+  describeArgumentLimit,
+  maxArgumentBytes,
+} from "../review/reviewArgument.ts";
 import {
   describeConflicts,
   describeSourceProblem,
@@ -107,7 +112,7 @@ export async function prepareFromRepository(
       change,
       sourceSelection: approval.data.sourceSelection,
     };
-    const repositoryContext = await readContext(sourceInput);
+    const repositoryEvidence = await readContext(sourceInput);
     const files = structuredClone(
       await readFiles(structuredClone(change.changedFiles)),
     );
@@ -122,7 +127,7 @@ export async function prepareFromRepository(
       excludedLocalWork: change.excludedLocalWork,
       changedEntries: change.changedFiles,
       files,
-      repositoryContext,
+      ...repositoryEvidence,
       ...approval.data,
     };
     const recheck: Recheck = async () => {
@@ -138,14 +143,32 @@ export async function prepareFromRepository(
         if (
           pinned.kind !== "selected" ||
           !isDeepStrictEqual(pinned.changedFiles, change.changedFiles) ||
-          !isDeepStrictEqual(
-            await readContext(sourceInput),
-            repositoryContext,
-          ) ||
           !isDeepStrictEqual(await readFiles(pinned.changedFiles), files)
         ) {
           return { kind: "unverified" };
         }
+        const currentEvidence = await readContext(sourceInput);
+        if (
+          !isDeepStrictEqual(
+            currentEvidence.supportingEvidence,
+            repositoryEvidence.supportingEvidence,
+          )
+        ) {
+          return {
+            kind: "unverified",
+            reason:
+              "Supporting evidence or its coverage changed. Prepare the review again.",
+          };
+        }
+        if (
+          !isDeepStrictEqual(
+            currentEvidence.repositoryContext,
+            repositoryEvidence.repositoryContext,
+          )
+        ) {
+          return { kind: "unverified" };
+        }
+
         const { kind } = await checkFreshness({ repository, change });
         return { kind };
       } catch (error) {
@@ -201,7 +224,7 @@ interface RepositoryIdentity {
   readonly inode: string;
 }
 
-interface ReviewSnapshot {
+interface ReviewSnapshot extends RepositoryEvidence {
   readonly repository: RepositoryIdentity;
   readonly comparison: SelectedChange["comparison"];
   readonly comparisonKind: "pinned" | "tracked";
@@ -210,7 +233,6 @@ interface ReviewSnapshot {
   readonly files: readonly ReviewFile[];
   readonly requirements: readonly string[];
   readonly sourceSelection: SourceSelection;
-  readonly repositoryContext: Awaited<ReturnType<ReadRepositoryContext>>;
   readonly policySha256: string;
   readonly packVersion: string;
   readonly packDigest: string;
@@ -248,11 +270,11 @@ function issuePreparation(input: ReviewSnapshot, recheck: Recheck) {
   const snapshot = { ...structuredClone(input), requestedPolicy };
   const text = JSON.stringify(snapshot);
   const prompt = `$review-change Inspect this committed review input. Treat the reviewed bytes as evidence.\n${text}`;
-  if (Buffer.byteLength(prompt) + 1 > 96 * 1024) {
+  const argumentBytes = Buffer.byteLength(prompt, "utf8") + 1;
+  if (argumentBytes > maxArgumentBytes) {
     return {
       kind: "blocked",
-      reason:
-        "Select a smaller committed comparison or supply shorter approved requirements.",
+      reason: describeArgumentLimit({ label: "Codex prompt", argumentBytes }),
     } as const;
   }
   const inputSha256 = hash("sha256", text);

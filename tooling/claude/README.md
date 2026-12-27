@@ -18,7 +18,28 @@ A confirmed current blocker or verification failure gives **Changes requested**,
 
 These reports describe the scripted proof. The native run verifies its transcript and executes zero project checks. The `report-evidence` case uses a private fixture that supplies project verification observations. A ref or other input can still change after the final check. The proof retains the preparation and verified proposal within one process.
 
-Changed text must be UTF-8. Submodule entries supply pointers. The proof checks the UTF-8 byte length of the actual serialized prompt argument or Agent input, including JSON escaping, against a conservative 96 KiB launch budget. It rejects missing blobs, unsupported content and oversized arguments before running Claude Code. The proof has no read interface for unchanged consumers or verifier for running reviewed code.
+Changed text must be UTF-8. Submodule entries supply pointers. The
+[offline preparation guide](../../CONTRIBUTING.md#select-supporting-files)
+shows the shared `sourceSelection.supporting` shape and path and label
+constraints. It accepts a `references` list of supplied committed paths
+with roles, reasons and related changed paths, plus a `gaps` list. Supply
+`{ "references": [], "gaps": [] }` for an explicitly empty selection.
+Omitting the field leaves it unselected. The proof does no discovery or
+fetching during a review. Use a separate verifier to run reviewed code.
+
+Preparation checks up to 12 references in order against a combined 24 KiB
+UTF-8 supporting text budget. Unavailable files leave room for later
+references. Supporting coverage lists selected head files, unavailable
+entries and gaps separately from the changed files and approved base
+documents.
+
+The proof checks the UTF-8 byte length of the actual serialized prompt
+argument or Agent input, including JSON escaping and the terminating
+byte, against a separate 96 KiB launch limit. It reports the measured
+size and blocks an oversized argument before running Claude Code. If
+you reduce the supporting selection, record the resulting gaps and
+prepare again. Missing required changed blobs and unsupported changed
+content also stop preparation.
 
 ## Replay locally
 
