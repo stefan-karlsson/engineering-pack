@@ -24,6 +24,10 @@ export async function makeFixture() {
   assert.ok(skill, "The approved review skill is missing.");
   const approval: Approval = {
     requirements: ["Include pinned clips without exposing muted clips."],
+    sourceSelection: {
+      requirements: { source: "Offline fixture", revision: "1" },
+      repository: [],
+    },
     policySha256: hash("sha256", "Fixture policy, inspection only."),
     packVersion: source.source.version,
     packDigest: hash("sha256", JSON.stringify(assets)),

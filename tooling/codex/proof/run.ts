@@ -4,7 +4,11 @@ import {
   prepareInput,
   readPreparation,
 } from "../reviewInput.ts";
-import { observeDelivery, verifyEnvelope } from "./delivery.ts";
+import {
+  observeDelivery,
+  recordCurrentDelivery,
+  verifyEnvelope,
+} from "./delivery.ts";
 import { Sandbox } from "./deliveryEvidence.ts";
 import { makeFixture } from "./fixture.ts";
 import { exerciseReports } from "./report.ts";
@@ -47,16 +51,15 @@ async function recordDelivery(sandbox: Sandbox) {
     throw new Error("The review input was not issued by preparation.");
   }
   const result = await observeDelivery(sandbox, packet.prompt, assets, skill);
-  if ((await packet.finish()) !== "current") {
-    throw new Error(
-      "The comparison changed during delivery. Prepare the trusted comparison again.",
-    );
-  }
-  await record("delivery-summary", {
-    comparison: packet.snapshot.comparison,
-    requestedReviewPolicy: packet.snapshot.requestedPolicy,
-    inputSha256: packet.inputSha256,
-    ...result,
+  await recordCurrentDelivery({
+    recheck: packet.recheck,
+    recordSummary: () =>
+      record("delivery-summary", {
+        comparison: packet.snapshot.comparison,
+        requestedReviewPolicy: packet.snapshot.requestedPolicy,
+        inputSha256: packet.inputSha256,
+        ...result,
+      }),
   });
 }
 

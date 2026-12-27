@@ -7,6 +7,11 @@ import type {
   ReviewCheck,
 } from "../review/assessEvidence.ts";
 
+import {
+  describeSourceProblem,
+  SourceSelection,
+  toSourceBasis,
+} from "../review/sourceSelection.ts";
 import type { NativeInvocation } from "./nativeInvocation.ts";
 import { ReviewSettings } from "./reviewSettings.ts";
 
@@ -15,6 +20,7 @@ export const Digest = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const ReviewContext = z.object({
   requirements: z.array(NonBlank).min(1),
+  sourceSelection: SourceSelection,
   policySha256: Digest,
   packVersion: NonBlank,
   packDigest: Digest,
@@ -24,6 +30,7 @@ export const ReviewContext = z.object({
 
 export interface ReviewContext {
   readonly requirements: readonly string[];
+  readonly sourceSelection: SourceSelection;
   readonly policySha256: string;
   readonly packVersion: string;
   readonly packDigest: string;
@@ -77,7 +84,11 @@ export async function readCurrentEvidence(
     };
   }
 
-  const context = readField(() => ReviewContext.safeParse(reading.context));
+  const currentContext = readField(() => reading.context);
+  const context =
+    currentContext == null
+      ? undefined
+      : readField(() => ReviewContext.safeParse(currentContext));
   const plan = readField(() => CheckPlan.safeParse(reading.checkPlan));
   const checks = readField(() => parseObservations(reading.checks));
 
@@ -117,6 +128,11 @@ export function describeContextProblem(error: z.ZodError): string {
   );
   if (unknown.length > 0) {
     return `Unsupported effective review settings: ${unknown.map((key) => JSON.stringify(key)).join(", ")}. Verify the approved controls in the proof lab.`;
+  }
+
+  const sourceIssue = describeSourceProblem(error);
+  if (sourceIssue) {
+    return sourceIssue;
   }
 
   return error.issues.some(({ path }) => path.at(0) === "requirements")
@@ -159,6 +175,7 @@ export function parseObservations(value: unknown): Observations {
 export function toReviewBasis(context: ReviewContext): ReviewBasis {
   const {
     requirements,
+    sourceSelection,
     policySha256,
     packVersion,
     packDigest,
@@ -168,6 +185,7 @@ export function toReviewBasis(context: ReviewContext): ReviewBasis {
 
   return {
     requirements,
+    ...toSourceBasis(sourceSelection),
     policySha256,
     packVersion,
     packDigest,

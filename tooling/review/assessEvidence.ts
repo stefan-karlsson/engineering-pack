@@ -13,6 +13,8 @@ export type {
 
 export interface ReviewBasis {
   readonly requirements: readonly string[];
+  readonly requirementsSourceSha256?: string;
+  readonly repositorySourcesSha256?: string;
   readonly policySha256: string;
   readonly packVersion: string;
   readonly packDigest: string;
@@ -30,6 +32,7 @@ interface AssessEvidenceInput {
   readonly comparison: Applicability;
   readonly recordedBasis: ReviewBasis;
   readonly currentBasis: ReviewBasis | undefined;
+  readonly currentConflict?: string | undefined;
   readonly inputSha256: string;
   readonly recordedPlan: readonly ReviewCheck[];
   readonly currentPlan: readonly ReviewCheck[] | undefined;
@@ -60,12 +63,15 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
     comparison,
     recordedBasis,
     currentBasis,
+    currentConflict,
     findings,
     isReviewComplete,
   } = input;
   const changedInputs = findChanges(comparison, recordedBasis, currentBasis);
   const isContextCurrent =
-    comparison === "current" && currentBasis !== undefined;
+    comparison === "current" &&
+    currentBasis !== undefined &&
+    currentConflict === undefined;
   const applicability =
     changedInputs.length > 0
       ? "stale"
@@ -95,7 +101,10 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
     historicalFindings,
     verdict: getVerdict(hasBlocker, isIncomplete),
     nextSteps: [
-      ...changedInputs.map((part) => `Review again with the current ${part}.`),
+      ...(currentConflict ? [currentConflict] : []),
+      ...changedInputs
+        .filter((part) => part !== "policy" || currentConflict === undefined)
+        .map((part) => `Review again with the current ${part}.`),
       ...getRecoverySteps(input, checks),
     ],
   };
@@ -111,6 +120,7 @@ function findChanges(
     return changes;
   }
   if (
+    recorded.requirementsSourceSha256 !== current.requirementsSourceSha256 ||
     recorded.requirements.length !== current.requirements.length ||
     recorded.requirements.some(
       (requirement, index) => requirement !== current.requirements.at(index),
@@ -118,7 +128,10 @@ function findChanges(
   ) {
     changes.push("requirements");
   }
-  if (recorded.policySha256 !== current.policySha256) {
+  if (
+    recorded.policySha256 !== current.policySha256 ||
+    recorded.repositorySourcesSha256 !== current.repositorySourcesSha256
+  ) {
     changes.push("policy");
   }
   if (

@@ -29,6 +29,10 @@ function inputFor(route: ReviewRoute, requirement: string): ReviewInput {
       excludedLocalWork: { kind: "not-inspected" },
     },
     requirements: [requirement],
+    sourceSelection: {
+      requirements: { source: "Offline fixture", revision: "1" },
+      repository: [],
+    },
     policySha256: "d".repeat(64),
     checks: [],
     packVersion: "0.0.0",
@@ -40,6 +44,7 @@ function inputFor(route: ReviewRoute, requirement: string): ReviewInput {
       allowsParentAgent: false,
     }),
     files: [],
+    repositoryContext: [],
   };
 }
 

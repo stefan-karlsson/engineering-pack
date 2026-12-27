@@ -23,6 +23,10 @@ const identity = {
 function approval() {
   return {
     requirements: ["Include pinned clips."],
+    sourceSelection: {
+      requirements: { source: "Offline fixture", revision: "1" },
+      repository: [],
+    },
     policySha256: "1".repeat(64),
     packVersion: "0.0.0",
     packDigest: "2".repeat(64),
@@ -45,6 +49,7 @@ async function prepare(
     {
       repository: createAnsweringRepository(answers),
       identify,
+      readContext: async () => [],
       readFiles: async () => [
         { path: "feed.sql", after: "select id from clips;" },
       ],

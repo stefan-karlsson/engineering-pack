@@ -2,6 +2,16 @@ import { realpath, stat } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { ReviewCheck } from "../review/assessEvidence.ts";
+import {
+  ReviewEvidenceError,
+  type ReviewFile,
+  readChanges,
+} from "../review/readChanges.ts";
+import {
+  createRepositoryContextReader,
+  type ReadRepositoryContext,
+} from "../review/readRepositoryContext.ts";
+import { describeConflicts } from "../review/sourceSelection.ts";
 import { createGitQuestions } from "../selection/git/GitQuestions.ts";
 import {
   type ChangeRequest,
@@ -13,11 +23,6 @@ import {
   type SelectedChange,
   selectChange,
 } from "../selection/index.ts";
-import {
-  ReviewEvidenceError,
-  type ReviewFile,
-  readChanges,
-} from "./readChanges.ts";
 import {
   CheckPlan,
   describeContextProblem,
@@ -44,6 +49,7 @@ export interface ReviewInput extends ReviewContext {
   readonly change: SelectedChange;
   readonly checks: readonly ReviewCheck[];
   readonly files: readonly ReviewFile[];
+  readonly repositoryContext: Awaited<ReturnType<ReadRepositoryContext>>;
 }
 
 export type PreparedReview =
@@ -113,6 +119,11 @@ export async function prepareReview(
       };
     }
 
+    const conflict = describeConflicts(context.data.sourceSelection);
+    if (conflict) {
+      return { kind: "blocked", reason: conflict };
+    }
+
     const repository = createGitRepository(folder);
     const identity = await identifyRepository(folder);
     const change = await selectChange({
@@ -123,6 +134,11 @@ export async function prepareReview(
       return { kind: "clarification", question: change };
     }
 
+    const readContext = createRepositoryContextReader(folder);
+    const repositoryContext = await readContext({
+      change,
+      sourceSelection: context.data.sourceSelection,
+    });
     const files = await readChanges(folder, change.changedFiles);
     const input: ReviewInput = {
       ...context.data,
@@ -130,6 +146,7 @@ export async function prepareReview(
       change,
       checks: checks.data,
       files,
+      repositoryContext,
     };
     const snapshot = structuredClone(input);
     const binding = {
@@ -137,6 +154,9 @@ export async function prepareReview(
       check: () => verifyFreshness({ folder, repository, input: snapshot }),
     };
     const freshness = await binding.check();
+    if (freshness.kind === "blocked") {
+      return freshness;
+    }
     if (freshness.kind !== "current") {
       return {
         kind: "blocked",
@@ -247,12 +267,26 @@ async function verifyFreshness({
       };
     }
 
+    const repositoryContext = await createRepositoryContextReader(folder)({
+      change: input.change,
+      sourceSelection: input.sourceSelection,
+    });
+    if (!isDeepStrictEqual(repositoryContext, input.repositoryContext)) {
+      return {
+        kind: "blocked",
+        reason:
+          "Approved repository context changed. Prepare the review again.",
+      };
+    }
+
     return await checkFreshness({ change: input.change, repository });
-  } catch {
+  } catch (error) {
     return {
       kind: "blocked",
       reason:
-        "The repository or its revisions could not be rechecked. Restore access to the trusted repository and repeat the check.",
+        error instanceof ReviewEvidenceError
+          ? error.message
+          : "The repository or its revisions could not be rechecked. Restore access to the trusted repository and repeat the check.",
     };
   }
 }

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { parseCommitId } from "../selection/CommitId.ts";
 import {
@@ -5,7 +6,7 @@ import {
   type GitQuestions,
   toLine,
 } from "../selection/git/GitQuestions.ts";
-import type { ChangedFile, CommittedEntry } from "../selection/index.ts";
+import type { ChangedFile } from "../selection/index.ts";
 
 export interface ReviewFile {
   readonly path: string;
@@ -29,7 +30,6 @@ export async function readChanges(
   }
 
   const git = createGitQuestions({ folder, timeLimit: 30_000 });
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const files: ReviewFile[] = [];
   let remaining = maxEvidenceBytes;
   for (const { path, before, after } of changes) {
@@ -39,24 +39,11 @@ export async function readChanges(
           return undefined;
         }
 
-        const id = toBlobId(entry);
-        const bytes = await readBlob(git, { id, path });
-        const actual = createHash(id.length === 40 ? "sha1" : "sha256")
-          .update(`blob ${bytes.length}\0`)
-          .update(bytes)
-          .digest("hex");
-        if (actual !== id) {
-          throw new ReviewEvidenceError(
-            `Committed content for ${JSON.stringify(path)} does not match ${id}. Verify the object database before reviewing.`,
-          );
-        }
-        const text = decodeText(decoder, bytes, path);
-        if (text.includes("\0")) {
-          throw new ReviewEvidenceError(
-            `Binary content in ${JSON.stringify(path)} requires separate approved evidence. Select a textual range for this proof.`,
-          );
-        }
-        remaining -= bytes.length;
+        const text = await readCommittedText(git, {
+          blobId: entry.blobId,
+          path,
+        });
+        remaining -= Buffer.byteLength(text);
         return text;
       }),
     );
@@ -78,13 +65,38 @@ export async function readChanges(
 }
 
 interface BlobIdentity {
-  readonly id: string;
+  readonly blobId: string;
   readonly path: string;
+}
+
+export async function readCommittedText(
+  git: GitQuestions,
+  input: BlobIdentity,
+): Promise<string> {
+  const { blobId, path } = input;
+  const id = parseCommitId(blobId);
+  if (!id) {
+    throw new ReviewEvidenceError(
+      `Committed content for ${JSON.stringify(path)} has no full object ID.`,
+    );
+  }
+  const bytes = await readBlob(git, { blobId: id, path });
+  const actual = createHash(id.length === 40 ? "sha1" : "sha256")
+    .update(`blob ${bytes.length}\0`)
+    .update(bytes)
+    .digest("hex");
+  if (actual !== id) {
+    throw new ReviewEvidenceError(
+      `Committed content for ${JSON.stringify(path)} does not match ${id}. Verify the object database before reviewing.`,
+    );
+  }
+
+  return decodeText(bytes, path);
 }
 
 async function readBlob(
   git: GitQuestions,
-  { id, path }: BlobIdentity,
+  { blobId: id, path }: BlobIdentity,
 ): Promise<Buffer> {
   try {
     const size = toLine(await git.ask("cat-file", "-s", id));
@@ -106,22 +118,23 @@ async function readBlob(
   }
 }
 
-function decodeText(decoder: TextDecoder, bytes: Buffer, path: string): string {
+function decodeText(bytes: Buffer, path: string): string {
+  let text: string;
   try {
-    return decoder.decode(bytes);
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
   } catch (cause) {
     throw new ReviewEvidenceError(
       `The blob for ${JSON.stringify(path)} is not UTF-8. Supply separate approved evidence or select a textual range.`,
       { cause },
     );
   }
-}
-
-function toBlobId(entry: Extract<CommittedEntry, { kind: "file" }>): string {
-  const id = parseCommitId(entry.blobId);
-  if (id === undefined) {
-    throw new Error("The changed entry has no full object ID.");
+  if (text.includes("\0")) {
+    throw new ReviewEvidenceError(
+      `Binary content in ${JSON.stringify(path)} requires separate approved evidence. Select a textual range for this proof.`,
+    );
   }
 
-  return id;
+  return text;
 }

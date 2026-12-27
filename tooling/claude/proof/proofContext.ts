@@ -30,6 +30,10 @@ export function toProofContext(input: ProofContextInput): ReviewContext {
 
   return {
     requirements,
+    sourceSelection: {
+      requirements: { source: "Offline fixture", revision: "1" },
+      repository: [],
+    },
     policySha256,
     packVersion: assets.packVersion,
     packDigest: assets.packDigest,

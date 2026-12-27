@@ -2,6 +2,14 @@ import { hash } from "node:crypto";
 import { z } from "zod";
 import { Digest, parseObservations } from "../claude/reviewContext.ts";
 import { assessEvidence, type ReviewBasis } from "../review/assessEvidence.ts";
+import { toSourceCoverage } from "../review/readRepositoryContext.ts";
+import {
+  describeConflicts,
+  describeSourceProblem,
+  type SourceSelection,
+  toRequirementsIdentity,
+  toSourceBasis,
+} from "../review/sourceSelection.ts";
 
 import {
   isolationStop,
@@ -35,6 +43,9 @@ interface Scenario {
   }>;
 }
 
+const approvalRecovery =
+  "Read the current approved requirements, repository source selection and check plan again from the trusted source.";
+
 const limitation =
   "Simulated responses and check observations. No project checks ran.";
 
@@ -55,7 +66,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     } as const;
   }
 
-  const { snapshot: identity, prompt, inputSha256, finish } = packet;
+  const { snapshot: identity, prompt, inputSha256, recheck } = packet;
   const proposal = Reply.safeParse(script.reply);
   const scope = {
     ...simulation,
@@ -63,6 +74,11 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     comparison: identity.comparison,
     comparisonKind: identity.comparisonKind,
     requirements: identity.requirements,
+    requirementsSource: toRequirementsIdentity(
+      identity.sourceSelection,
+      identity.requirements,
+    ),
+    sourceCoverage: toSourceCoverage(identity.repositoryContext),
     packVersion: identity.packVersion,
     packDigest: identity.packDigest,
     policySha256: identity.policySha256,
@@ -89,24 +105,32 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
 
   const recordedChecks = parseObservations(script.recordedChecks);
   const current = await readCurrentEvidence(readCurrent);
-  const comparison = await finish();
+  const freshness = await recheck();
   const evidence = assessEvidence({
-    comparison,
+    comparison: freshness.kind,
+    currentConflict: current.conflict,
     recordedBasis: toBasis(identity),
-    currentBasis: current?.basis,
+    currentBasis: current.basis,
     inputSha256,
     recordedPlan: identity.checks,
-    currentPlan: current?.plan,
+    currentPlan: current.plan,
     recordedChecks,
-    currentChecks: current?.checks,
+    currentChecks: current.checks,
     findings: proposal.data.findings,
     isReviewComplete: proposal.data.isReviewComplete,
   });
 
+  const problems = [freshness.reason, current.problem].filter(
+    (problem) => problem !== undefined,
+  );
   return {
     ...scope,
+    reason:
+      [...problems, current.conflict]
+        .filter((problem) => problem !== undefined)
+        .join(" ") || undefined,
     kind: evidence.applicability === "current" ? "simulated" : "withheld",
-    evidence,
+    evidence: { ...evidence, nextSteps: [...problems, ...evidence.nextSteps] },
   } as const;
 }
 
@@ -117,20 +141,26 @@ async function readCurrentEvidence(readCurrent: Scenario["readCurrent"]) {
     return {
       basis: approval.success ? toBasis(approval.data) : undefined,
       plan: approval.data?.checks,
+      conflict: describeConflicts(approval.data?.sourceSelection),
+      problem: approval.success
+        ? undefined
+        : (describeSourceProblem(approval.error) ?? approvalRecovery),
       checks: parseObservations(current.checks),
     };
   } catch {
-    return undefined;
+    return { problem: approvalRecovery };
   }
 }
 
 type Basis = Omit<ReviewBasis, "settingsSha256"> & {
   readonly runtimeVersion: string;
+  readonly sourceSelection: SourceSelection;
 };
 
 function toBasis(approval: Basis) {
   return {
     requirements: approval.requirements,
+    ...toSourceBasis(approval.sourceSelection),
     policySha256: approval.policySha256,
     packVersion: approval.packVersion,
     packDigest: approval.packDigest,

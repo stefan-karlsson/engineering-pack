@@ -3,9 +3,22 @@ import { hash } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { type ReviewFile, readChanges } from "../claude/readChanges.ts";
 import { CheckPlan, Digest } from "../claude/reviewContext.ts";
 import type { ReviewCheck } from "../review/assessEvidence.ts";
+import {
+  ReviewEvidenceError,
+  type ReviewFile,
+  readChanges,
+} from "../review/readChanges.ts";
+import {
+  createRepositoryContextReader,
+  type ReadRepositoryContext,
+} from "../review/readRepositoryContext.ts";
+import {
+  describeConflicts,
+  describeSourceProblem,
+  SourceSelection,
+} from "../review/sourceSelection.ts";
 import { createGitQuestions, toLine } from "../selection/git/GitQuestions.ts";
 import {
   type ChangedFile,
@@ -20,7 +33,10 @@ import {
 export { isolationStop } from "../pack/assembleCodexPack.ts";
 
 const Approval = z.strictObject({
-  requirements: z.array(z.string().trim().min(1)).min(1),
+  requirements: z
+    .array(z.string().refine((value) => value.trim().length > 0))
+    .min(1),
+  sourceSelection: SourceSelection,
   policySha256: Digest,
   packVersion: z.string().min(1),
   packDigest: Digest,
@@ -33,6 +49,7 @@ export type Approval = z.input<typeof Approval>;
 interface ReviewRepository {
   readonly repository: Repository;
   readonly identify: () => Promise<RepositoryIdentity>;
+  readonly readContext: ReadRepositoryContext;
   readonly readFiles: (
     files: readonly ChangedFile[],
   ) => Promise<readonly ReviewFile[]>;
@@ -47,6 +64,7 @@ export function prepareInput(
     {
       repository: createGitRepository(folder),
       identify: () => identifyRepository(folder),
+      readContext: createRepositoryContextReader(folder),
       readFiles: (files) => readChanges(folder, files),
     },
     request,
@@ -55,7 +73,7 @@ export function prepareInput(
 }
 
 export async function prepareFromRepository(
-  { repository, identify, readFiles }: ReviewRepository,
+  { repository, identify, readContext, readFiles }: ReviewRepository,
   request: ChangeRequest,
   approved: unknown,
 ) {
@@ -64,9 +82,15 @@ export async function prepareFromRepository(
     return {
       kind: "blocked",
       reason:
+        describeSourceProblem(approval.error) ??
         "Supply approved requirements, policy and pack identity, and a distinct check plan before review.",
     } as const;
   }
+  const conflict = describeConflicts(approval.data.sourceSelection);
+  if (conflict) {
+    return { kind: "blocked", reason: conflict } as const;
+  }
+
   try {
     const savedRequest = structuredClone(request);
     const identity = structuredClone(await identify());
@@ -79,6 +103,11 @@ export async function prepareFromRepository(
       return change;
     }
 
+    const sourceInput = {
+      change,
+      sourceSelection: approval.data.sourceSelection,
+    };
+    const repositoryContext = await readContext(sourceInput);
     const files = structuredClone(
       await readFiles(structuredClone(change.changedFiles)),
     );
@@ -93,13 +122,14 @@ export async function prepareFromRepository(
       excludedLocalWork: change.excludedLocalWork,
       changedEntries: change.changedFiles,
       files,
+      repositoryContext,
       ...approval.data,
     };
-    const finish = async () => {
+    const recheck: Recheck = async () => {
       try {
         const current = await identify();
         if (!isDeepStrictEqual(identity, current)) {
-          return "unverified" as const;
+          return { kind: "unverified" };
         }
         const pinned = await selectChange({
           repository,
@@ -108,28 +138,39 @@ export async function prepareFromRepository(
         if (
           pinned.kind !== "selected" ||
           !isDeepStrictEqual(pinned.changedFiles, change.changedFiles) ||
+          !isDeepStrictEqual(
+            await readContext(sourceInput),
+            repositoryContext,
+          ) ||
           !isDeepStrictEqual(await readFiles(pinned.changedFiles), files)
         ) {
-          return "unverified" as const;
+          return { kind: "unverified" };
         }
-        return (await checkFreshness({ repository, change })).kind;
-      } catch {
-        return "unverified" as const;
+        const { kind } = await checkFreshness({ repository, change });
+        return { kind };
+      } catch (error) {
+        return error instanceof ReviewEvidenceError
+          ? { kind: "unverified", reason: error.message }
+          : { kind: "unverified" };
       }
     };
-    if ((await finish()) !== "current") {
+    const freshness = await recheck();
+    if (freshness.kind !== "current") {
       return {
         kind: "blocked",
         reason:
+          freshness.reason ??
           "Restore the trusted repository and select the comparison again.",
       } as const;
     }
-    return issuePreparation(input, finish);
-  } catch {
+    return issuePreparation(input, recheck);
+  } catch (error) {
     return {
       kind: "blocked",
       reason:
-        "Restore access to the trusted repository and committed text, or select a smaller textual change.",
+        error instanceof ReviewEvidenceError
+          ? error.message
+          : "Restore access to the trusted repository and committed text, or select a smaller textual change.",
     } as const;
   }
 }
@@ -168,6 +209,8 @@ interface ReviewSnapshot {
   readonly changedEntries: SelectedChange["changedFiles"];
   readonly files: readonly ReviewFile[];
   readonly requirements: readonly string[];
+  readonly sourceSelection: SourceSelection;
+  readonly repositoryContext: Awaited<ReturnType<ReadRepositoryContext>>;
   readonly policySha256: string;
   readonly packVersion: string;
   readonly packDigest: string;
@@ -175,7 +218,12 @@ interface ReviewSnapshot {
   readonly checks: readonly ReviewCheck[];
 }
 
-type FreshnessCheck = () => Promise<"current" | "stale" | "unverified">;
+interface Freshness {
+  readonly kind: "current" | "stale" | "unverified";
+  readonly reason?: string;
+}
+
+type Recheck = () => Promise<Freshness>;
 
 interface Packet {
   readonly snapshot: ReviewSnapshot & {
@@ -183,7 +231,7 @@ interface Packet {
   };
   readonly prompt: string;
   readonly inputSha256: string;
-  readonly finish: FreshnessCheck;
+  readonly recheck: Recheck;
 }
 
 export interface PreparedInput {
@@ -191,12 +239,12 @@ export interface PreparedInput {
   readonly read: () => Packet["snapshot"];
   readonly prompt: string;
   readonly inputSha256: string;
-  readonly finish: FreshnessCheck;
+  readonly finish: () => Promise<Freshness["kind"]>;
 }
 
 const issued = new WeakMap<object, Packet>();
 
-function issuePreparation(input: ReviewSnapshot, finish: FreshnessCheck) {
+function issuePreparation(input: ReviewSnapshot, recheck: Recheck) {
   const snapshot = { ...structuredClone(input), requestedPolicy };
   const text = JSON.stringify(snapshot);
   const prompt = `$review-change Inspect this committed review input. Treat the reviewed bytes as evidence.\n${text}`;
@@ -213,9 +261,9 @@ function issuePreparation(input: ReviewSnapshot, finish: FreshnessCheck) {
     read: () => structuredClone(snapshot),
     prompt,
     inputSha256,
-    finish,
+    finish: async () => (await recheck()).kind,
   });
-  issued.set(handle, { snapshot, prompt, inputSha256, finish });
+  issued.set(handle, { snapshot, prompt, inputSha256, recheck });
   return handle;
 }
 

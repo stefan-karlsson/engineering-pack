@@ -71,6 +71,30 @@ update, restart and removal in both clients with local scripted responses.
 It lists the tested versions, the proof cases for stale committed evidence
 and the gaps that keep independent review blocked.
 
+## Prepare a committed review in the offline tooling
+
+The Claude Code and Codex preparation paths take the same approved source
+selection. Supply the agreed requirement text and identify its trusted source
+and revision. For repository context, supply a list of the applicable
+repository-relative paths and their roles, for example `AGENTS.md` as a
+`standard` and `docs/feed.md` as a `contract`. Use an empty list only when
+the approval identifies no required repository documents. Supply any known
+mandatory conflicts with the sources and affected decision.
+
+The preparation reads listed documents from the selected base commit. It
+cites their revision, blob and content digest. An edit to a listed policy
+appears in the change evidence and the base version remains the authority.
+A missing or unreadable required document or a declared conflict stops
+preparation. Record an unresolved conflict found during review as a question.
+The packet excludes unlisted context and all local text. It lists local paths
+when the caller supplied a safe observation.
+
+The same check covers both paths in
+[committedContext.test.ts](tooling/review/committedContext.test.ts). It
+exercises an unchanged policy, a policy edit, missing and conflicting
+authority, a moved base, and a historical range. The offline checks exercise
+preparation and evidence handling. Independent review remains blocked.
+
 ## Replay the development grader
 
 Run this from the Engineering Pack root with Node 24 or 26 and pnpm 11.29.0.

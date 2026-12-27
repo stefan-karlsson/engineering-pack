@@ -6,6 +6,11 @@ import {
   type EvidenceAssessment,
   type Observations,
 } from "../review/assessEvidence.ts";
+import { toSourceCoverage } from "../review/readRepositoryContext.ts";
+import {
+  describeConflicts,
+  toRequirementsIdentity,
+} from "../review/sourceSelection.ts";
 import {
   findNativeReply,
   handBackCheck,
@@ -227,6 +232,7 @@ interface PresentReportInput {
 function presentReport(input: PresentReportInput): ReviewDisposition {
   const { snapshot, packet, freshness, current, observed } = input;
   const identity = toReviewIdentity(snapshot, packet.sha256);
+  const currentConflict = describeConflicts(current.context?.sourceSelection);
   const recorded = verifiedResults.get(observed);
   if (
     recorded === undefined ||
@@ -238,7 +244,9 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
       kind: "withheld",
       ...identity,
       freshness,
-      reason: toWithholdingReason(observed),
+      reason: [toWithholdingReason(observed), currentConflict]
+        .filter(Boolean)
+        .join(" "),
     });
   }
 
@@ -248,7 +256,7 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
       kind: "withheld",
       ...identity,
       freshness,
-      reason: nativeRecovery,
+      reason: [nativeRecovery, currentConflict].filter(Boolean).join(" "),
     });
   }
 
@@ -257,6 +265,7 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
     comparison: freshness.kind === "blocked" ? "unverified" : freshness.kind,
     recordedBasis: toReviewBasis(snapshot),
     currentBasis: current.context && toReviewBasis(current.context),
+    currentConflict,
     inputSha256: packet.sha256,
     recordedPlan: snapshot.checks,
     currentPlan: current.checkPlan,
@@ -282,7 +291,8 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
       reason:
         freshness.kind === "blocked"
           ? freshness.reason
-          : "Current applicability could not be established. Follow the evidence next steps.",
+          : (currentConflict ??
+            "Current applicability could not be established. Follow the evidence next steps."),
     });
   }
 
@@ -304,7 +314,7 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
     },
     limitations: [
       "Scripted endpoint. Review quality and natural selection were not assessed.",
-      "Only supplied changed blobs and submodule pointers were covered.",
+      "Coverage includes supplied changed blobs, submodule pointers and listed base documents.",
       "Independent review is disabled for regular developer use.",
     ],
   });
@@ -412,6 +422,12 @@ function toReviewIdentity(
       ? "pinned"
       : "tracked",
     requirements: input.requirements,
+    requirementsSource: toRequirementsIdentity(
+      input.sourceSelection,
+      input.requirements,
+    ),
+    sourceCoverage: toSourceCoverage(input.repositoryContext),
+    excludedLocalWork: input.change.excludedLocalWork,
     inputSha256,
     policySha256: input.policySha256,
     packVersion: input.packVersion,
@@ -449,6 +465,9 @@ interface ReviewIdentity {
   readonly comparison: ReviewInput["change"]["comparison"];
   readonly comparisonKind: "pinned" | "tracked";
   readonly requirements: ReviewInput["requirements"];
+  readonly requirementsSource: ReturnType<typeof toRequirementsIdentity>;
+  readonly sourceCoverage: ReturnType<typeof toSourceCoverage>;
+  readonly excludedLocalWork: ReviewInput["change"]["excludedLocalWork"];
   readonly inputSha256: string;
   readonly policySha256: string;
   readonly packVersion: string;

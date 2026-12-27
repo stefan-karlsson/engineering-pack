@@ -12,6 +12,10 @@ import { toProofSettings } from "./reviewSettings.ts";
 const digest = "a".repeat(64);
 const context = {
   requirements: ["Exclude muted pins"],
+  sourceSelection: {
+    requirements: { source: "Offline fixture", revision: "1" },
+    repository: [],
+  },
   policySha256: digest,
   packVersion: "fixture",
   packDigest: digest,

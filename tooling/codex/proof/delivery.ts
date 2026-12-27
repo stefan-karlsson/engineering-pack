@@ -14,7 +14,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import type { PackFile } from "../../pack/PackFile.ts";
 import { setUpGit } from "../../selection/testing/disposableFolder.ts";
-import { isolationStop } from "../reviewInput.ts";
+import { isolationStop, type readPreparation } from "../reviewInput.ts";
 import { type Sandbox, verifyDelivery } from "./deliveryEvidence.ts";
 import { openEndpoint, writeTarget, writeText } from "./endpoint.ts";
 import { configureProvider, deliveryArguments } from "./session.ts";
@@ -119,6 +119,26 @@ export async function observeDelivery(
   } finally {
     endpoint.close();
   }
+}
+
+interface RecordCurrentDeliveryInput {
+  readonly recheck: NonNullable<ReturnType<typeof readPreparation>>["recheck"];
+  readonly recordSummary: () => Promise<void>;
+}
+
+export async function recordCurrentDelivery(input: RecordCurrentDeliveryInput) {
+  const { recheck, recordSummary } = input;
+  const { kind, reason } = await recheck();
+  if (kind !== "current") {
+    throw new Error(
+      reason ??
+        (kind === "stale"
+          ? "The comparison changed during delivery. Prepare the trusted comparison again."
+          : "Delivery evidence could not be verified. Restore access to the trusted repository and recheck the selected range."),
+    );
+  }
+
+  await recordSummary();
 }
 
 async function stageAssets(assets: readonly PackFile[]) {
