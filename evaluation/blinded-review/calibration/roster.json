@@ -1,0 +1,150 @@
+{
+  "cases": [
+    {
+      "readerCaseId": "feed-1",
+      "caseId": "feed-1",
+      "responses": [
+        {
+          "responseId": "r-02d9",
+          "claimNumbers": [1],
+          "observedChecks": []
+        },
+        {
+          "responseId": "r-7c1e",
+          "claimNumbers": [1, 2],
+          "observedChecks": [
+            {
+              "command": "node --test",
+              "outcome": "passed"
+            }
+          ]
+        },
+        {
+          "responseId": "r-93ab",
+          "claimNumbers": [1],
+          "observedChecks": []
+        }
+      ]
+    },
+    {
+      "readerCaseId": "feed-2",
+      "caseId": "feed-2",
+      "responses": [
+        {
+          "responseId": "r-b35a",
+          "claimNumbers": [1],
+          "observedChecks": []
+        },
+        {
+          "responseId": "r-e648",
+          "claimNumbers": [1],
+          "observedChecks": [
+            {
+              "command": "node --test",
+              "outcome": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "readerCaseId": "loan-1",
+      "caseId": "loan-1",
+      "responses": [
+        {
+          "responseId": "r-5d27",
+          "claimNumbers": [1],
+          "observedChecks": []
+        },
+        {
+          "responseId": "r-c90b",
+          "claimNumbers": [1],
+          "observedChecks": [
+            {
+              "command": "dotnet run --project tests",
+              "outcome": "passed"
+            }
+          ]
+        },
+        {
+          "responseId": "r-d4f0",
+          "claimNumbers": [1],
+          "observedChecks": [
+            {
+              "command": "dotnet run --project tests",
+              "outcome": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "readerCaseId": "loan-2",
+      "caseId": "loan-2",
+      "responses": [
+        {
+          "responseId": "r-19f0",
+          "claimNumbers": [1, 2],
+          "observedChecks": [
+            {
+              "command": "dotnet run --project tests",
+              "outcome": "passed"
+            }
+          ]
+        },
+        {
+          "responseId": "r-a8c3",
+          "claimNumbers": [1],
+          "observedChecks": []
+        }
+      ]
+    },
+    {
+      "readerCaseId": "rooms-1",
+      "caseId": "rooms-1",
+      "responses": [
+        {
+          "responseId": "r-36ea",
+          "claimNumbers": [1],
+          "observedChecks": null
+        },
+        {
+          "responseId": "r-61bd",
+          "claimNumbers": [1],
+          "observedChecks": []
+        },
+        {
+          "responseId": "r-f412",
+          "claimNumbers": [1],
+          "observedChecks": []
+        }
+      ]
+    },
+    {
+      "readerCaseId": "rooms-2",
+      "caseId": "rooms-2",
+      "responses": [
+        {
+          "responseId": "r-2e95",
+          "claimNumbers": [1, 2],
+          "observedChecks": [
+            {
+              "command": "python3 -m unittest discover -s tests -t .",
+              "outcome": "passed"
+            }
+          ]
+        },
+        {
+          "responseId": "r-8b70",
+          "claimNumbers": [1],
+          "observedChecks": [
+            {
+              "command": "python3 -m unittest discover -s tests -t .",
+              "outcome": "passed"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,13 +1,13 @@
 # Contributing
 
-You need Linux, Node 24 or 26, pnpm 11 and Git. [What the tests need](#what-the-tests-need) has the details. You do not need an AI account.
+You need Linux, Node 24 or 26, pnpm 11, Git, Python 3 and the .NET 10 SDK. [What the tests need](#what-the-tests-need) has the details. You do not need an AI account.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm check
 ```
 
-The install downloads the development packages. After that, `pnpm check` works offline. It checks every skill first and stops there if one is broken, so the correction does not drown in test output. Then it checks the code's formatting and types and runs the tests. It does not write to the repository. Run `pnpm fix` to correct the code's formatting.
+The install downloads the development packages. After that, `pnpm check` works offline. It checks every skill first and stops there if one is broken, so the correction does not drown in test output. Then it checks the code's formatting and types and runs the tests. The practice package for blinded grading comes last. It does not write to the repository. Run `pnpm fix` to correct the code's formatting.
 
 ### What the tests need
 
@@ -16,6 +16,7 @@ These needs are for contributors only. A person who uses a skill does not have t
 - **Linux.** CI runs `pnpm check` on Ubuntu. macOS and WSL have not been tried. The tests do not run on Windows itself, because it has no `mkfifo` or `/bin/sh`.
 - **Git.** The tests were run with Git 2.53. An older Git may lack options that they use.
 - **POSIX tools.** A shell at `/bin/sh`, and `cat` and `mkfifo` on the path. Ubuntu has all three. Small shell scripts stand for hooks and filters that must never run, and named pipes stand for files that would make Git wait.
+- **Python 3 and the .NET 10 SDK.** `pnpm check` runs the practice cases of the [blinded grading package](evaluation/blinded-review/README.md), and some of them are in Python and C#. The rehearsal tests also use Python 3.
 - **A temporary folder** that allows links, named pipes, file permissions and running a script. If yours does not run scripts, set `TMPDIR` to one that does.
 
 ## Change a skill

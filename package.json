@@ -14,7 +14,8 @@
     "node": "^24.0.0 || ^26.0.0"
   },
   "scripts": {
-    "check": "node tooling/main.ts check && biome check --error-on-warnings . && tsc && pnpm test",
+    "check": "node tooling/main.ts check && biome check --error-on-warnings . && tsc && pnpm test && pnpm check:grading",
+    "check:grading": "node evaluation/blinded-review/checks/run.ts offline && node evaluation/blinded-review/checks/run.ts cases",
     "test": "node --test \"tooling/**/*.test.ts\"",
     "acceptance": "node --test tooling/selection/acceptance/committedHistory.ts",
     "build": "node tooling/main.ts build",

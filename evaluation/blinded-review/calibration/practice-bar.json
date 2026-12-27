@@ -1,0 +1,11 @@
+{
+  "approvedBy": null,
+  "minimumShare": 0.8,
+  "minimumKappa": 0.6,
+  "kappaQuestions": [
+    "standing",
+    "detection",
+    "severity",
+    "severity of findings"
+  ]
+}

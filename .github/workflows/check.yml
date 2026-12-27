@@ -25,4 +25,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: pnpm install --frozen-lockfile
+      # The grading cases need Python 3 and the .NET 10 SDK. Stop here with a
+      # clear reason when the runner image does not have them.
+      - run: python3 --version && dotnet --list-sdks | grep '^10\.'
       - run: pnpm check

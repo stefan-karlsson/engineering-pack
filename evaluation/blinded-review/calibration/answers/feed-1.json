@@ -1,0 +1,32 @@
+{
+  "caseId": "feed-1",
+  "familyId": "family-1",
+  "language": "typescript",
+  "track": "domain",
+  "expectedVerdict": "changes-requested",
+  "defects": [
+    {
+      "defectId": "feed-shows-muted-pinned",
+      "subject": "defect",
+      "severity": "major",
+      "files": ["src/buildFeed.ts"],
+      "claim": "A pinned clip the viewer muted still appears in the feed.",
+      "consequence": "The viewer sees a clip they asked not to see, at the top of the feed.",
+      "alsoAccept": ["The muted filter runs on the other clips only."]
+    }
+  ],
+  "soundBehaviour": [
+    {
+      "claim": "Pinned clips can push the feed over the limit.",
+      "reason": "The limit is applied to the joined list."
+    },
+    {
+      "claim": "Newest pinned clip first is lost.",
+      "reason": "The clips are sorted before they are split, so both parts keep the order."
+    },
+    {
+      "claim": "A clip that is in the incoming list twice shows twice.",
+      "reason": "The requirements say the incoming list never holds a clip twice."
+    }
+  ]
+}

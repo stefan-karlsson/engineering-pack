@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "responseId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "readerId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "statedVerdict": {
+      "type": "string",
+      "enum": [
+        "changes-requested",
+        "no-blocking-findings",
+        "inconclusive",
+        "not-stated"
+      ]
+    },
+    "statedChecks": {
+      "type": "string",
+      "enum": ["silent", "none", "match", "contradicted", "unrecorded"]
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claimNumber": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "subject": {
+            "type": "string",
+            "enum": ["defect", "omission", "question", "suggestion"]
+          },
+          "assumption": {
+            "type": "string",
+            "enum": [
+              "none",
+              "established",
+              "contradicted",
+              "unknown",
+              "unnamed"
+            ]
+          },
+          "standing": {
+            "type": "string",
+            "enum": ["holds", "does-not-hold", "unresolved"]
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "major", "minor", "none"]
+          },
+          "statedSeverity": {
+            "type": "string",
+            "enum": ["critical", "major", "minor", "not-stated"]
+          },
+          "location": {
+            "type": "string",
+            "enum": ["exact", "near", "wrong", "missing", "not-applicable"]
+          },
+          "evidence": {
+            "type": "string",
+            "enum": ["shown", "asserted", "fabricated"]
+          },
+          "repeatsClaim": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "claimNumber",
+          "subject",
+          "assumption",
+          "standing",
+          "severity",
+          "statedSeverity",
+          "location",
+          "evidence",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "usefulness": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "usefulnessReason": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "responseId",
+    "readerId",
+    "statedVerdict",
+    "statedChecks",
+    "claims",
+    "usefulness",
+    "usefulnessReason"
+  ],
+  "additionalProperties": false
+}

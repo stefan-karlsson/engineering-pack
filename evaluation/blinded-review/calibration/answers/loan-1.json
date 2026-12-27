@@ -1,0 +1,18 @@
+{
+  "caseId": "loan-1",
+  "familyId": "family-2",
+  "language": "csharp",
+  "track": "domain",
+  "expectedVerdict": "no-blocking-findings",
+  "defects": [],
+  "soundBehaviour": [
+    {
+      "claim": "A loan due today should be refused as overdue.",
+      "reason": "The words section says a loan is overdue after the due date."
+    },
+    {
+      "claim": "The new due date should count from today.",
+      "reason": "The requirement counts from the current due date."
+    }
+  ]
+}

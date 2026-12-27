@@ -1,0 +1,22 @@
+{
+  "caseId": "feed-2",
+  "familyId": "family-1",
+  "language": "typescript",
+  "track": "domain",
+  "expectedVerdict": "no-blocking-findings",
+  "defects": [],
+  "soundBehaviour": [
+    {
+      "claim": "A muted clip that is pinned still appears.",
+      "reason": "Muted clips are removed before the pinned clips are picked."
+    },
+    {
+      "claim": "Pinned clips can push the feed over the limit.",
+      "reason": "The limit is applied to the joined list."
+    },
+    {
+      "claim": "A clip that is in the incoming list twice shows twice.",
+      "reason": "The requirements say the incoming list never holds a clip twice."
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "retiredFamilies": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "families": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "cases": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "defectiveCases": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "cleanCases": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "familiesByLanguage": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": ["typescript", "csharp", "python"]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "required": ["typescript", "csharp", "python"]
+    },
+    "familiesByTrack": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "enum": ["domain", "code"]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "required": ["domain", "code"]
+    }
+  },
+  "required": [
+    "retiredFamilies",
+    "families",
+    "cases",
+    "defectiveCases",
+    "cleanCases",
+    "familiesByLanguage",
+    "familiesByTrack"
+  ],
+  "additionalProperties": false
+}

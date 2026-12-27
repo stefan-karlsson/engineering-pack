@@ -1,0 +1,18 @@
+{
+  "caseId": "rooms-2",
+  "familyId": "family-3",
+  "language": "python",
+  "track": "code",
+  "expectedVerdict": "no-blocking-findings",
+  "defects": [],
+  "soundBehaviour": [
+    {
+      "claim": "Trying a page again can add its bookings twice.",
+      "reason": "A failed read returns no page, so nothing was added."
+    },
+    {
+      "claim": "A busy service is retried forever.",
+      "reason": "The third failure is raised."
+    }
+  ]
+}

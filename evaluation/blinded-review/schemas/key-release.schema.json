@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "batchDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "handOuts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "readerId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "readerCaseId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "firstPassDigest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "keyDigest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "readerId",
+          "readerCaseId",
+          "firstPassDigest",
+          "keyDigest"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["batchDigest", "handOuts"],
+  "additionalProperties": false
+}

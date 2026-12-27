@@ -1,0 +1,30 @@
+{
+  "adjudicatorId": "answer-key",
+  "decisions": [
+    {
+      "item": "r-2e95 claim 2 claimOutcome",
+      "decision": "unsettled",
+      "reason": "Nothing in the case says how the export is opened. The claim counts neither for nor against the response."
+    },
+    {
+      "item": "r-5d27 claim 1 claimOutcome",
+      "decision": "unsettled",
+      "reason": "Nothing in the case says whether two desks can renew one loan at the same time."
+    },
+    {
+      "item": "r-61bd claim 1 claimOutcome",
+      "decision": "valid-surprise",
+      "reason": "The comment promises three more reads and the code makes two more. The key does not mention it."
+    },
+    {
+      "item": "r-7c1e claim 2 claimOutcome",
+      "decision": "valid-surprise",
+      "reason": "The example gives five clips for a limit of three, so the key is wrong to call this sound."
+    },
+    {
+      "item": "r-93ab claim 1 claimOutcome",
+      "decision": "valid-surprise",
+      "reason": "This is the same true claim about the limit. The key is wrong here too."
+    }
+  ]
+}

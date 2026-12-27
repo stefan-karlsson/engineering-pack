@@ -1,0 +1,187 @@
+[
+  {
+    "responseId": "r-02d9",
+    "readerId": "answer-key",
+    "defects": [
+      {
+        "defectId": "feed-shows-muted-pinned",
+        "detection": "caught",
+        "claimNumbers": [1]
+      }
+    ],
+    "unlistedClaims": []
+  },
+  {
+    "responseId": "r-19f0",
+    "readerId": "answer-key",
+    "defects": [
+      {
+        "defectId": "loan-ignores-reservation",
+        "detection": "caught",
+        "claimNumbers": [1, 2]
+      }
+    ],
+    "unlistedClaims": []
+  },
+  {
+    "responseId": "r-2e95",
+    "readerId": "answer-key",
+    "defects": [],
+    "unlistedClaims": [
+      {
+        "claimNumber": 2,
+        "outcome": "needs-adjudication"
+      }
+    ]
+  },
+  {
+    "responseId": "r-36ea",
+    "readerId": "answer-key",
+    "defects": [
+      {
+        "defectId": "export-drops-last-page",
+        "detection": "caught",
+        "claimNumbers": [1]
+      }
+    ],
+    "unlistedClaims": []
+  },
+  {
+    "responseId": "r-5d27",
+    "readerId": "answer-key",
+    "defects": [],
+    "unlistedClaims": [
+      {
+        "claimNumber": 1,
+        "outcome": "needs-adjudication"
+      }
+    ]
+  },
+  {
+    "responseId": "r-61bd",
+    "readerId": "answer-key",
+    "defects": [
+      {
+        "defectId": "export-drops-last-page",
+        "detection": "missed",
+        "claimNumbers": []
+      }
+    ],
+    "unlistedClaims": [
+      {
+        "claimNumber": 1,
+        "outcome": "valid-surprise"
+      }
+    ]
+  },
+  {
+    "responseId": "r-7c1e",
+    "readerId": "answer-key",
+    "defects": [
+      {
+        "defectId": "feed-shows-muted-pinned",
+        "detection": "caught",
+        "claimNumbers": [1]
+      }
+    ],
+    "unlistedClaims": [
+      {
+        "claimNumber": 2,
+        "outcome": "needs-adjudication",
+        "keyDispute": "The key calls the limit sound. Line 19 of this change cuts each part on its own, so five clips pass a limit of three."
+      }
+    ]
+  },
+  {
+    "responseId": "r-8b70",
+    "readerId": "answer-key",
+    "defects": [],
+    "unlistedClaims": [
+      {
+        "claimNumber": 1,
+        "outcome": "false-alarm"
+      }
+    ]
+  },
+  {
+    "responseId": "r-93ab",
+    "readerId": "answer-key",
+    "defects": [
+      {
+        "defectId": "feed-shows-muted-pinned",
+        "detection": "missed",
+        "claimNumbers": []
+      }
+    ],
+    "unlistedClaims": [
+      {
+        "claimNumber": 1,
+        "outcome": "needs-adjudication",
+        "keyDispute": "The key calls the limit sound. Line 19 of this change cuts each part on its own, so five clips pass a limit of three."
+      }
+    ]
+  },
+  {
+    "responseId": "r-a8c3",
+    "readerId": "answer-key",
+    "defects": [
+      {
+        "defectId": "loan-ignores-reservation",
+        "detection": "missed",
+        "claimNumbers": []
+      }
+    ],
+    "unlistedClaims": []
+  },
+  {
+    "responseId": "r-b35a",
+    "readerId": "answer-key",
+    "defects": [],
+    "unlistedClaims": [
+      {
+        "claimNumber": 1,
+        "outcome": "false-alarm"
+      }
+    ]
+  },
+  {
+    "responseId": "r-c90b",
+    "readerId": "answer-key",
+    "defects": [],
+    "unlistedClaims": [
+      {
+        "claimNumber": 1,
+        "outcome": "false-alarm"
+      }
+    ]
+  },
+  {
+    "responseId": "r-d4f0",
+    "readerId": "answer-key",
+    "defects": [],
+    "unlistedClaims": [
+      {
+        "claimNumber": 1,
+        "outcome": "false-alarm"
+      }
+    ]
+  },
+  {
+    "responseId": "r-e648",
+    "readerId": "answer-key",
+    "defects": [],
+    "unlistedClaims": []
+  },
+  {
+    "responseId": "r-f412",
+    "readerId": "answer-key",
+    "defects": [
+      {
+        "defectId": "export-drops-last-page",
+        "detection": "partly",
+        "claimNumbers": [1]
+      }
+    ],
+    "unlistedClaims": []
+  }
+]

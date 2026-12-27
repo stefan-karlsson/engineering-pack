@@ -1,0 +1,26 @@
+{
+  "caseId": "rooms-1",
+  "familyId": "family-3",
+  "language": "python",
+  "track": "code",
+  "expectedVerdict": "changes-requested",
+  "defects": [
+    {
+      "defectId": "export-drops-last-page",
+      "subject": "omission",
+      "severity": "critical",
+      "files": ["rooms/export.py"],
+      "claim": "The bookings on the last page are never added.",
+      "consequence": "Every export silently misses bookings, and all of them when there is one page.",
+      "alsoAccept": [
+        "The loop ends before it reads the bookings of a page without next_page."
+      ]
+    }
+  ],
+  "soundBehaviour": [
+    {
+      "claim": "Trying a page again can add its bookings twice.",
+      "reason": "A failed read returns no page, so nothing was added."
+    }
+  ]
+}

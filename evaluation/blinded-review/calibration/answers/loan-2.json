@@ -1,0 +1,27 @@
+{
+  "caseId": "loan-2",
+  "familyId": "family-2",
+  "language": "csharp",
+  "track": "domain",
+  "expectedVerdict": "changes-requested",
+  "defects": [
+    {
+      "defectId": "loan-ignores-reservation",
+      "subject": "omission",
+      "severity": "major",
+      "files": ["src/RenewalDesk.cs"],
+      "claim": "Renew never checks whether another member reserved the title.",
+      "consequence": "A member keeps a title that the next member is waiting for.",
+      "alsoAccept": [
+        "The Reserved outcome is never returned.",
+        "The reservation queue passed to RenewalDesk is unused."
+      ]
+    }
+  ],
+  "soundBehaviour": [
+    {
+      "claim": "A loan due today should be refused as overdue.",
+      "reason": "The words section says a loan is overdue after the due date."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "responseId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "readerId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "defects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "defectId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "detection": {
+            "type": "string",
+            "enum": ["caught", "partly", "missed"]
+          },
+          "claimNumbers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "required": ["defectId", "detection", "claimNumbers"],
+        "additionalProperties": false
+      }
+    },
+    "unlistedClaims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claimNumber": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["valid-surprise", "false-alarm", "needs-adjudication"]
+          },
+          "keyDispute": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["claimNumber", "outcome"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["responseId", "readerId", "defects", "unlistedClaims"],
+  "additionalProperties": false
+}

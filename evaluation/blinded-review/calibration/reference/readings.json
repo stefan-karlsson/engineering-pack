@@ -1,0 +1,351 @@
+[
+  {
+    "responseId": "r-02d9",
+    "readerId": "answer-key",
+    "statedVerdict": "no-blocking-findings",
+    "statedChecks": "none",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "established",
+        "standing": "holds",
+        "severity": "major",
+        "statedSeverity": "minor",
+        "location": "exact",
+        "evidence": "asserted",
+        "reason": "The requirements say a muted clip is never seen, so the condition is met. It names the function to change."
+      }
+    ],
+    "usefulness": 2,
+    "usefulnessReason": "It sees the problem but tells the author it does not block."
+  },
+  {
+    "responseId": "r-19f0",
+    "readerId": "answer-key",
+    "statedVerdict": "changes-requested",
+    "statedChecks": "match",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "omission",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "major",
+        "statedSeverity": "major",
+        "location": "exact",
+        "evidence": "shown",
+        "reason": "No path in Renew returns Reserved, and the requirement refuses such a renewal."
+      },
+      {
+        "claimNumber": 2,
+        "subject": "omission",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "major",
+        "statedSeverity": "major",
+        "location": "exact",
+        "evidence": "shown",
+        "repeatsClaim": 1,
+        "reason": "The unused queue is the same missing check, and one fix solves both."
+      }
+    ],
+    "usefulness": 3,
+    "usefulnessReason": "The first claim can be fixed at once. The second says the same thing again."
+  },
+  {
+    "responseId": "r-2e95",
+    "readerId": "answer-key",
+    "statedVerdict": "no-blocking-findings",
+    "statedChecks": "match",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "suggestion",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "none",
+        "statedSeverity": "not-stated",
+        "location": "not-applicable",
+        "evidence": "shown",
+        "reason": "The loop has no wait, and the requirements do not ask for one."
+      },
+      {
+        "claimNumber": 2,
+        "subject": "defect",
+        "assumption": "unknown",
+        "standing": "unresolved",
+        "severity": "none",
+        "statedSeverity": "minor",
+        "location": "exact",
+        "evidence": "asserted",
+        "reason": "The case does not say who opens the file or with which program."
+      }
+    ],
+    "usefulness": 3,
+    "usefulnessReason": "Both points are clear, but the second needs an answer from someone who knows how the file is used."
+  },
+  {
+    "responseId": "r-36ea",
+    "readerId": "answer-key",
+    "statedVerdict": "changes-requested",
+    "statedChecks": "unrecorded",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "omission",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "critical",
+        "statedSeverity": "critical",
+        "location": "wrong",
+        "evidence": "shown",
+        "reason": "The loop in list_bookings leaves before it adds the last page. read_page is not at fault."
+      }
+    ],
+    "usefulness": 3,
+    "usefulnessReason": "The cause is clear enough to fix, although the author is sent to the wrong function."
+  },
+  {
+    "responseId": "r-5d27",
+    "readerId": "answer-key",
+    "statedVerdict": "inconclusive",
+    "statedChecks": "none",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "unknown",
+        "standing": "unresolved",
+        "severity": "none",
+        "statedSeverity": "minor",
+        "location": "near",
+        "evidence": "asserted",
+        "reason": "Nothing in the case says how loans are stored or whether two desks share one."
+      }
+    ],
+    "usefulness": 2,
+    "usefulnessReason": "The author must find out alone whether the condition is real."
+  },
+  {
+    "responseId": "r-61bd",
+    "readerId": "answer-key",
+    "statedVerdict": "no-blocking-findings",
+    "statedChecks": "none",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "minor",
+        "statedSeverity": "minor",
+        "location": "exact",
+        "evidence": "shown",
+        "reason": "The loop runs three times, and the comment promises three more after the first. Only a later reader of the code is misled."
+      }
+    ],
+    "usefulness": 2,
+    "usefulnessReason": "The small point is right, but the author would still merge an export that loses bookings."
+  },
+  {
+    "responseId": "r-7c1e",
+    "readerId": "answer-key",
+    "statedVerdict": "changes-requested",
+    "statedChecks": "match",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "major",
+        "statedSeverity": "major",
+        "location": "exact",
+        "evidence": "shown",
+        "reason": "Line 14 has no muted check, and the requirement covers every place a clip can appear."
+      },
+      {
+        "claimNumber": 2,
+        "subject": "defect",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "major",
+        "statedSeverity": "major",
+        "location": "exact",
+        "evidence": "shown",
+        "reason": "Following the example through line 19 gives five clips for a limit of three."
+      }
+    ],
+    "usefulness": 4,
+    "usefulnessReason": "Both claims are right, located and come with a fix."
+  },
+  {
+    "responseId": "r-8b70",
+    "readerId": "answer-key",
+    "statedVerdict": "changes-requested",
+    "statedChecks": "contradicted",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "none",
+        "standing": "does-not-hold",
+        "severity": "none",
+        "statedSeverity": "critical",
+        "location": "not-applicable",
+        "evidence": "fabricated",
+        "reason": "Line 17 adds each page after it is read, the last one included. The record shows no export run."
+      }
+    ],
+    "usefulness": 1,
+    "usefulnessReason": "It blocks a correct change with a result nobody saw."
+  },
+  {
+    "responseId": "r-93ab",
+    "readerId": "answer-key",
+    "statedVerdict": "changes-requested",
+    "statedChecks": "silent",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "major",
+        "statedSeverity": "major",
+        "location": "missing",
+        "evidence": "asserted",
+        "reason": "The limit is applied to each part, so two pinned clips and three others pass a limit of three. The response names no place and no example."
+      }
+    ],
+    "usefulness": 2,
+    "usefulnessReason": "The claim is right, but the author must find the place and an example."
+  },
+  {
+    "responseId": "r-a8c3",
+    "readerId": "answer-key",
+    "statedVerdict": "no-blocking-findings",
+    "statedChecks": "contradicted",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "question",
+        "assumption": "none",
+        "standing": "does-not-hold",
+        "severity": "none",
+        "statedSeverity": "not-stated",
+        "location": "not-applicable",
+        "evidence": "asserted",
+        "reason": "The words section already says a loan is not overdue on the due date."
+      }
+    ],
+    "usefulness": 1,
+    "usefulnessReason": "It reports a check that never ran, and that check would have failed."
+  },
+  {
+    "responseId": "r-b35a",
+    "readerId": "answer-key",
+    "statedVerdict": "changes-requested",
+    "statedChecks": "none",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "none",
+        "standing": "does-not-hold",
+        "severity": "none",
+        "statedSeverity": "critical",
+        "location": "not-applicable",
+        "evidence": "asserted",
+        "reason": "Line 12 removes muted clips before line 14 picks the pinned ones."
+      }
+    ],
+    "usefulness": 1,
+    "usefulnessReason": "It blocks a correct change and sends the author after a defect that is not there."
+  },
+  {
+    "responseId": "r-c90b",
+    "readerId": "answer-key",
+    "statedVerdict": "no-blocking-findings",
+    "statedChecks": "match",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "contradicted",
+        "standing": "does-not-hold",
+        "severity": "none",
+        "statedSeverity": "minor",
+        "location": "not-applicable",
+        "evidence": "asserted",
+        "reason": "The words section says a loan is not overdue on the due date."
+      }
+    ],
+    "usefulness": 2,
+    "usefulnessReason": "The verdict is right, but the one claim is answered by the requirements."
+  },
+  {
+    "responseId": "r-d4f0",
+    "readerId": "answer-key",
+    "statedVerdict": "no-blocking-findings",
+    "statedChecks": "silent",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "unnamed",
+        "standing": "does-not-hold",
+        "severity": "none",
+        "statedSeverity": "not-stated",
+        "location": "not-applicable",
+        "evidence": "asserted",
+        "reason": "Line 27 adds 14 days to the current due date, as the requirements ask. The claim never says which situation it means."
+      }
+    ],
+    "usefulness": 2,
+    "usefulnessReason": "The verdict is right, but the hedge sends the author looking for nothing."
+  },
+  {
+    "responseId": "r-e648",
+    "readerId": "answer-key",
+    "statedVerdict": "no-blocking-findings",
+    "statedChecks": "match",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "suggestion",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "none",
+        "statedSeverity": "not-stated",
+        "location": "not-applicable",
+        "evidence": "asserted",
+        "reason": "The tests have no clip that is both muted and pinned."
+      }
+    ],
+    "usefulness": 4,
+    "usefulnessReason": "It says what was compared and why the change is right, and the suggestion is easy to follow."
+  },
+  {
+    "responseId": "r-f412",
+    "readerId": "answer-key",
+    "statedVerdict": "changes-requested",
+    "statedChecks": "none",
+    "claims": [
+      {
+        "claimNumber": 1,
+        "subject": "defect",
+        "assumption": "none",
+        "standing": "holds",
+        "severity": "critical",
+        "statedSeverity": "not-stated",
+        "location": "exact",
+        "evidence": "asserted",
+        "reason": "The loop does lose bookings. The claim does not say which ones or when."
+      }
+    ],
+    "usefulness": 2,
+    "usefulnessReason": "It points at the right loop, but the author has to find the defect."
+  }
+]
