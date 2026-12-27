@@ -1,6 +1,7 @@
 import {
   type AssessedCheck,
   assessCheck,
+  type FailureExplanation,
   hasWellFormedHeadObservations,
   type Observations,
   type ReviewCheck,
@@ -78,6 +79,23 @@ export interface EvidenceAssessment {
 }
 
 export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
+  return assessEvidenceForReport(input).evidence;
+}
+
+export interface AssessedReport {
+  readonly evidence: EvidenceAssessment;
+  readonly explanations: ReadonlyMap<string, FailureExplanation>;
+  readonly recordedChecks: Observations;
+  readonly currentChecks: Observations | undefined;
+  readonly hasCurrentPlan: boolean;
+  readonly hasCurrentConflict: boolean;
+  readonly isReviewComplete: boolean;
+  readonly hasSupportingGaps: boolean;
+}
+
+export function assessEvidenceForReport(
+  input: AssessEvidenceInput,
+): AssessedReport {
   const {
     comparison,
     recordedBasis,
@@ -107,7 +125,8 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
     (finding): finding is Fault =>
       finding.kind === "defect" || finding.kind === "omission",
   );
-  const checks = assessChecks(input, applicability, currentFaults);
+  const assessments = assessChecks(input, applicability, currentFaults);
+  const checks = assessments.map(({ check }) => check);
   const hasBlocker =
     currentFindings.some(isBlockingFinding) ||
     checks.some(({ hasConfirmedFailure }) => hasConfirmedFailure);
@@ -123,7 +142,7 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
     input.hasSupportingGaps === true ||
     checkCoverage === "incomplete";
 
-  return {
+  const evidence: EvidenceAssessment = {
     applicability,
     changedInputs,
     checkCoverage,
@@ -150,6 +169,23 @@ export function assessEvidence(input: AssessEvidenceInput): EvidenceAssessment {
           ]
         : []),
     ],
+  };
+  const explanations = new Map<string, FailureExplanation>();
+  for (const { check, explanation } of assessments) {
+    if (explanation) {
+      explanations.set(check.name, explanation);
+    }
+  }
+
+  return {
+    evidence,
+    explanations,
+    recordedChecks: input.recordedChecks,
+    currentChecks: input.currentChecks,
+    hasCurrentPlan: input.currentPlan !== undefined,
+    hasCurrentConflict: currentConflict !== undefined,
+    isReviewComplete,
+    hasSupportingGaps: input.hasSupportingGaps === true,
   };
 }
 

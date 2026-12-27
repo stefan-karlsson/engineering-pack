@@ -1,12 +1,13 @@
 import { hash } from "node:crypto";
 import { z } from "zod";
 import {
-  assessEvidence,
+  assessEvidenceForReport,
   type CheckObservation,
   type EvidenceAssessment,
   type Observations,
 } from "../review/assessEvidence.ts";
 import { Finding } from "../review/Finding.ts";
+import { presentChecks } from "../review/presentChecks.ts";
 import { toSourceCoverage } from "../review/readRepositoryContext.ts";
 import {
   type SupportingCoverage,
@@ -159,6 +160,7 @@ export async function finishReport(
   if (!request) {
     return {
       kind: "withheld",
+      checkReport: presentChecks(),
       scope,
       reason:
         "Supply a valid report request, packet and trusted current-evidence reader.",
@@ -169,6 +171,7 @@ export async function finishReport(
   if (!snapshot) {
     return {
       kind: "withheld",
+      checkReport: presentChecks(),
       scope,
       reason:
         "The serialized review input does not match a registered review preparation. Prepare the review again.",
@@ -176,13 +179,19 @@ export async function finishReport(
   }
   const packetProblem = findPacketProblem(snapshot, packet);
   if (packetProblem !== undefined) {
-    return { kind: "withheld", scope, reason: packetProblem };
+    return {
+      kind: "withheld",
+      scope,
+      reason: packetProblem,
+      checkReport: presentChecks(),
+    };
   }
   const current = await readCurrentEvidence(readCurrent);
   const freshness = await recheckPreparedReview(input);
   if (!findPreparedSnapshot(input) || !matchesPacket(options, packet)) {
     return {
       kind: "withheld",
+      checkReport: presentChecks(),
       scope,
       reason:
         "The prepared input or packet changed during the recheck. Prepare the review again.",
@@ -227,7 +236,7 @@ interface PresentReportInput {
   readonly observed: ObservedResult;
 }
 
-function presentReport(input: PresentReportInput): ReviewDisposition {
+function presentReport(input: PresentReportInput): BoundDisposition {
   const { snapshot, packet, freshness, current, observed } = input;
   const identity = toReviewIdentity(snapshot, packet.sha256);
   const currentConflict = describeConflicts(current.context?.sourceSelection);
@@ -240,6 +249,7 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
   ) {
     return structuredClone<BoundDisposition>({
       kind: "withheld",
+      checkReport: presentChecks(),
       ...identity,
       freshness,
       reason: [toWithholdingReason(observed), currentConflict]
@@ -252,6 +262,7 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
   if (reading.kind === "withheld") {
     return structuredClone<BoundDisposition>({
       kind: "withheld",
+      checkReport: presentChecks(),
       ...identity,
       freshness,
       reason: [nativeRecovery, currentConflict].filter(Boolean).join(" "),
@@ -259,7 +270,7 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
   }
 
   const proposal = observed.proposal;
-  const evidence = assessEvidence({
+  const report = assessEvidenceForReport({
     comparison: freshness.kind === "blocked" ? "unverified" : freshness.kind,
     recordedBasis: toReviewBasis(snapshot),
     currentBasis: current.context && toReviewBasis(current.context),
@@ -274,7 +285,9 @@ function presentReport(input: PresentReportInput): ReviewDisposition {
     isReviewComplete: proposal.isReviewComplete,
     hasSupportingGaps: snapshot.supportingEvidence.status === "incomplete",
   });
+  const { evidence } = report;
   const assessment = {
+    checkReport: presentChecks(report),
     evidence: {
       ...evidence,
       nextSteps: [...evidence.nextSteps, ...current.problems],
@@ -489,6 +502,7 @@ interface ReviewCoverage {
 export type ReviewDisposition = BoundDisposition | UnverifiedDisposition;
 
 interface UnverifiedDisposition {
+  readonly checkReport: readonly string[];
   readonly kind: "withheld";
   readonly scope: string;
   readonly reason: string;
@@ -499,8 +513,9 @@ interface ReviewResult {
   verdict: EvidenceAssessment["verdict"];
 }
 
-type BoundDisposition = ReviewIdentity &
-  (
+type BoundDisposition = ReviewIdentity & {
+  readonly checkReport: readonly string[];
+} & (
     | {
         readonly kind: "review";
         readonly freshness: Extract<ReviewFreshness, { kind: "current" }>;

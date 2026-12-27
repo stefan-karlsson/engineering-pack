@@ -4,7 +4,7 @@ import type {
   Observations,
   ReviewCheck,
 } from "./assessCheck.ts";
-import { hasEquivalentObligation } from "./checkEvidence.ts";
+import { hasEquivalentObligation, observedOutcome } from "./checkEvidence.ts";
 
 type Failure = Extract<CheckObservation, { outcome: "failed" }>;
 
@@ -33,18 +33,48 @@ export function hasLinkedRun(
   );
 }
 
-export function hasVerifiedUnrelatedFailure(
+type HeadPassStatus =
+  | "verified"
+  | "reused"
+  | "claimed"
+  | "failed"
+  | "interrupted"
+  | "incomplete"
+  | "unlinked"
+  | "missing-revision";
+
+export type SupportingCheck =
+  | {
+      readonly name: string;
+      readonly status:
+        | "plan"
+        | "pass-needed"
+        | "records-differ"
+        | "reused"
+        | "verified";
+    }
+  | {
+      readonly name: string;
+      readonly status: "run-replaced";
+      readonly replacement: HeadPassStatus;
+    };
+
+export type UnrelatedAssessment =
+  | {
+      readonly kind:
+        | "baseline-reused"
+        | "baseline-records-differ"
+        | "baseline-unverified";
+    }
+  | { readonly kind: "support"; readonly checks: readonly SupportingCheck[] };
+
+export function assessUnrelatedFailure(
   failure: Failure,
   snapshots: CheckSnapshots,
-): boolean {
+): UnrelatedAssessment | undefined {
   const { failureEvidence, failureSha256, name, revision, runId } = failure;
-  if (
-    failureEvidence?.kind !== "unrelated" ||
-    failureEvidence.baselineRunId === runId ||
-    revision !== snapshots.comparison.head ||
-    failureSha256 === undefined
-  ) {
-    return false;
+  if (failureEvidence?.kind !== "unrelated") {
+    return undefined;
   }
 
   const recordedPlan = snapshots.recordedPlan.find(
@@ -61,7 +91,13 @@ export function hasVerifiedUnrelatedFailure(
     !hasEquivalentObligation(recordedPlan, currentPlan) ||
     relevantHeadChecks.includes(name)
   ) {
-    return false;
+    return undefined;
+  }
+  if (failureEvidence.baselineRunId === runId) {
+    return { kind: "baseline-reused" };
+  }
+  if (revision !== snapshots.comparison.head || failureSha256 === undefined) {
+    return { kind: "baseline-unverified" };
   }
 
   const baseline = findVerifiedRun({
@@ -70,32 +106,98 @@ export function hasVerifiedUnrelatedFailure(
     side: "base",
     runId: failureEvidence.baselineRunId,
   });
-  return (
-    baseline?.outcome === "failed" &&
-    baseline.failureSha256 === failureSha256 &&
-    relevantHeadChecks.every((checkName) => {
-      const wasPlanned = snapshots.recordedPlan.find(
-        (check) => check.name === checkName,
-      );
-      const isPlanned = snapshots.currentPlan?.find(
-        (check) => check.name === checkName,
-      );
-      const result = findVerifiedRun({
+  if (baseline.kind === "records-differ") {
+    return { kind: "baseline-records-differ" };
+  }
+  if (
+    baseline.kind !== "verified" ||
+    baseline.observation.outcome !== "failed" ||
+    baseline.observation.failureSha256 !== failureSha256
+  ) {
+    return { kind: "baseline-unverified" };
+  }
+
+  const runIds = new Set([runId, baseline.observation.runId]);
+  return {
+    kind: "support",
+    checks: relevantHeadChecks.map((checkName) =>
+      assessSupportingCheck({ snapshots, name: checkName, runIds }),
+    ),
+  };
+}
+
+interface AssessSupportingCheckInput {
+  readonly snapshots: CheckSnapshots;
+  readonly name: string;
+  readonly runIds: ReadonlySet<string>;
+}
+
+function assessSupportingCheck({
+  snapshots,
+  name,
+  runIds,
+}: AssessSupportingCheckInput): SupportingCheck {
+  const before = snapshots.recordedPlan.find((check) => check.name === name);
+  const now = snapshots.currentPlan?.find((check) => check.name === name);
+  if (!before || !now || !hasEquivalentObligation(before, now)) {
+    return { name, status: "plan" };
+  }
+
+  const result = findVerifiedRun({ snapshots, name, side: "head" });
+  if (result.kind === "run-replaced") {
+    return {
+      name,
+      status: "run-replaced",
+      replacement: assessHeadPass({
         snapshots,
-        name: checkName,
-        side: "head",
-      });
-      return (
-        wasPlanned &&
-        isPlanned &&
-        hasEquivalentObligation(wasPlanned, isPlanned) &&
-        result?.outcome === "passed" &&
-        result.revision === snapshots.comparison.head &&
-        result.runId !== runId &&
-        result.runId !== baseline.runId
-      );
-    })
-  );
+        observation: result.observation,
+        runIds,
+      }),
+    };
+  }
+  if (result.kind === "records-differ") {
+    return { name, status: "records-differ" };
+  }
+  if (result.kind !== "verified") {
+    return { name, status: "pass-needed" };
+  }
+
+  const status = assessHeadPass({
+    snapshots,
+    observation: result.observation,
+    runIds,
+  });
+  return {
+    name,
+    status:
+      status === "verified" || status === "reused" ? status : "pass-needed",
+  };
+}
+
+interface AssessHeadPassInput {
+  readonly snapshots: CheckSnapshots;
+  readonly observation: CheckObservation;
+  readonly runIds: ReadonlySet<string>;
+}
+
+function assessHeadPass({
+  snapshots,
+  observation,
+  runIds,
+}: AssessHeadPassInput): HeadPassStatus {
+  if (!hasLinkedRun(observation, snapshots)) {
+    return "unlinked";
+  }
+
+  const outcome = observedOutcome(observation);
+  if (outcome !== "passed") {
+    return outcome;
+  }
+  if (observation.revision !== snapshots.comparison.head) {
+    return "missing-revision";
+  }
+
+  return runIds.has(observation.runId) ? "reused" : "verified";
 }
 
 interface VerifiedRunInput {
@@ -105,9 +207,14 @@ interface VerifiedRunInput {
   readonly runId?: string;
 }
 
-function findVerifiedRun(
-  input: VerifiedRunInput,
-): CheckObservation | undefined {
+type VerifiedRun =
+  | { readonly kind: "unverified" | "records-differ" }
+  | {
+      readonly kind: "verified" | "run-replaced";
+      readonly observation: CheckObservation;
+    };
+
+function findVerifiedRun(input: VerifiedRunInput): VerifiedRun {
   const { snapshots, name, side, runId } = input;
   const { recordedChecks, currentChecks } = snapshots;
   const invalid = (observations: Observations | undefined) =>
@@ -115,7 +222,7 @@ function findVerifiedRun(
       ? observations?.invalidBaseNames?.includes(name)
       : observations?.invalidNames.includes(name);
   if (invalid(recordedChecks) || invalid(currentChecks)) {
-    return undefined;
+    return { kind: "unverified" };
   }
 
   const matches = (entry: CheckObservation) =>
@@ -125,16 +232,25 @@ function findVerifiedRun(
   const recorded = recordedChecks.entries.filter(matches);
   const current = currentChecks?.entries.filter(matches);
   const record = recorded.at(0);
+  const currentRecord = current?.at(0);
   if (
     recorded.length !== 1 ||
     current?.length !== 1 ||
     !record ||
-    record.source === "claimed" ||
-    !hasLinkedRun(record, snapshots) ||
-    !isDeepStrictEqual(record, current.at(0))
+    !currentRecord
   ) {
-    return undefined;
+    return { kind: "unverified" };
   }
 
-  return record;
+  if (currentRecord.runId !== record.runId) {
+    return { kind: "run-replaced", observation: currentRecord };
+  }
+  if (record.source === "claimed" || !hasLinkedRun(record, snapshots)) {
+    return { kind: "unverified" };
+  }
+  if (!isDeepStrictEqual(record, currentRecord)) {
+    return { kind: "records-differ" };
+  }
+
+  return { kind: "verified", observation: record };
 }

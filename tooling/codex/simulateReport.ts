@@ -1,8 +1,12 @@
 import { hash } from "node:crypto";
 import { z } from "zod";
 import { Digest, parseObservations } from "../claude/reviewContext.ts";
-import { assessEvidence, type ReviewBasis } from "../review/assessEvidence.ts";
+import {
+  assessEvidenceForReport,
+  type ReviewBasis,
+} from "../review/assessEvidence.ts";
 import { Finding } from "../review/Finding.ts";
+import { presentChecks } from "../review/presentChecks.ts";
 import { toSourceCoverage } from "../review/readRepositoryContext.ts";
 import { toSupportingCoverage } from "../review/readSupportingEvidence.ts";
 import {
@@ -56,6 +60,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     return {
       ...simulation,
       kind: "withheld",
+      checkReport: presentChecks(),
       evidence: undefined,
       reason:
         "Prepare the review again using the trusted comparison. The input did not come from one issued preparation.",
@@ -90,6 +95,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     return {
       ...scope,
       kind: "withheld",
+      checkReport: presentChecks(),
       evidence: undefined,
       reason: "Supply a valid review reply with structured findings.",
     } as const;
@@ -101,6 +107,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     return {
       ...scope,
       kind: "withheld",
+      checkReport: presentChecks(),
       evidence: undefined,
       reason:
         "Repeat the simulation with a reply bound to the exact received input.",
@@ -110,7 +117,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
   const recordedChecks = parseObservations(script.recordedChecks);
   const current = await readCurrentEvidence(readCurrent);
   const freshness = await recheck();
-  const evidence = assessEvidence({
+  const report = assessEvidenceForReport({
     comparison: freshness.kind,
     currentConflict: current.conflict,
     recordedBasis: toBasis(identity),
@@ -126,6 +133,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
     hasSupportingGaps: identity.supportingEvidence.status === "incomplete",
   });
 
+  const { evidence } = report;
   const problems = [freshness.reason, current.problem].filter(
     (problem) => problem !== undefined,
   );
@@ -137,6 +145,7 @@ export async function simulateReport({ input, script, readCurrent }: Scenario) {
         .join(" ") || undefined,
     kind: evidence.applicability === "current" ? "simulated" : "withheld",
     evidence: { ...evidence, nextSteps: [...problems, ...evidence.nextSteps] },
+    checkReport: presentChecks(report),
   } as const;
 }
 

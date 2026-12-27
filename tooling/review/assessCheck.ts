@@ -5,12 +5,14 @@ import {
   type CheckObligation,
   type CheckRun,
   hasEquivalentObligation,
+  observedOutcome,
 } from "./checkEvidence.ts";
 import {
+  assessUnrelatedFailure,
   type CheckSnapshots,
   hasLinkedRun,
-  hasVerifiedUnrelatedFailure,
   isHeadRun,
+  type UnrelatedAssessment,
 } from "./explainFailure.ts";
 import { type Fault, toFindingSha256 } from "./Finding.ts";
 
@@ -18,6 +20,7 @@ export type ReviewCheck = CheckObligation;
 export type CheckObservation = Readonly<z.infer<typeof CheckRun>>;
 
 export interface Observations {
+  readonly sourceStatus?: "unavailable" | "malformed";
   readonly entries: readonly CheckObservation[];
   readonly invalidNames: readonly string[];
   readonly invalidBaseNames?: readonly string[];
@@ -94,7 +97,15 @@ interface AssessCheckInput extends CheckSnapshots {
   readonly currentFaults: readonly Fault[];
 }
 
-export function assessCheck(input: AssessCheckInput): AssessedCheck {
+export type FailureExplanation =
+  | { readonly kind: "finding" }
+  | {
+      readonly kind: "unrelated";
+      readonly assessment: UnrelatedAssessment;
+      readonly isAuthorized: boolean;
+    };
+
+export function assessCheck(input: AssessCheckInput) {
   const {
     name,
     applicability,
@@ -121,14 +132,17 @@ export function assessCheck(input: AssessCheckInput): AssessedCheck {
     sameObservation(failedRun, recorded.observation)
       ? failedRun.failureEvidence
       : undefined;
+  const unrelated =
+    failure?.kind === "unrelated" && failedRun
+      ? assessUnrelatedFailure(failedRun, input)
+      : undefined;
   const hasVerifiedUnrelatedCause =
-    failure?.kind === "unrelated" &&
-    failedRun !== undefined &&
-    hasVerifiedUnrelatedFailure(failedRun, input);
-  const hasApprovedException =
+    unrelated?.kind === "support" &&
+    unrelated.checks.every(({ status }) => status === "verified");
+  const canAcceptException =
     currentCheck?.allowsUnrelatedFailure === true &&
-    recordedCheck?.allowsUnrelatedFailure === true &&
-    hasVerifiedUnrelatedCause;
+    recordedCheck?.allowsUnrelatedFailure === true;
+  const hasApprovedException = canAcceptException && hasVerifiedUnrelatedCause;
   const isNonFailingOptional =
     currentCheck?.isRequired === false &&
     planChange === "unchanged" &&
@@ -154,14 +168,16 @@ export function assessCheck(input: AssessCheckInput): AssessedCheck {
         hasWellFormedHeadObservations(currentChecks) &&
         hasWellFormedHeadObservations(recordedChecks),
     });
+  const hasLinkedFinding =
+    failure?.kind === "reported finding" &&
+    input.currentFaults.some(
+      (finding) =>
+        toFindingSha256({ inputSha256, finding }) === failure.findingSha256,
+    );
   const isExplainedFailure =
     hasApprovedException ||
     (currentCheck?.isRequired === false && hasVerifiedUnrelatedCause) ||
-    (failure?.kind === "reported finding" &&
-      input.currentFaults.some(
-        (finding) =>
-          toFindingSha256({ inputSha256, finding }) === failure.findingSha256,
-      ));
+    hasLinkedFinding;
   const isSettled =
     status === "passed" ||
     status === "skipped" ||
@@ -174,7 +190,7 @@ export function assessCheck(input: AssessCheckInput): AssessedCheck {
         status === "conflicting")) ||
     (status === "failed" && isExplainedFailure);
 
-  return {
+  const assessment = {
     name,
     wasRequired: recordedCheck?.isRequired,
     isRequired: currentCheck?.isRequired,
@@ -190,13 +206,20 @@ export function assessCheck(input: AssessCheckInput): AssessedCheck {
     currentProblem: conflict ?? current.problem,
     hasConfirmedFailure,
     isSettled,
-    nextStep: getNextStep({
-      name,
-      status,
-      planChange,
-      hasCurrentFailure: hasConfirmedFailure,
-      isSettled,
-    }),
+  };
+  const explanation: FailureExplanation | undefined = hasLinkedFinding
+    ? { kind: "finding" }
+    : unrelated && (canAcceptException || currentCheck?.isRequired === false)
+      ? {
+          kind: "unrelated",
+          assessment: unrelated,
+          isAuthorized: canAcceptException,
+        }
+      : undefined;
+
+  return {
+    check: { ...assessment, nextStep: getCheckNextStep(assessment) },
+    explanation,
   };
 }
 
@@ -297,7 +320,15 @@ function getStatus({
     return "stale";
   }
 
-  return current.source === "claimed" ? "claimed" : current.outcome;
+  return observedOutcome(current);
+}
+
+export function isObservationProblem(
+  status: Status,
+): status is ObservationIssue {
+  return (
+    status === "duplicate" || status === "conflicting" || status === "invalid"
+  );
 }
 
 function findRunConflict(
@@ -350,26 +381,20 @@ function sameObservation(first: CheckObservation, second: CheckObservation) {
 
 type NextStepInput = Pick<
   AssessedCheck,
-  "name" | "status" | "planChange" | "isSettled"
-> & {
-  readonly hasCurrentFailure: boolean;
-};
+  "name" | "status" | "planChange" | "isSettled" | "hasConfirmedFailure"
+>;
 
-function getNextStep({
+export function getCheckNextStep({
   name,
   status,
   planChange,
-  hasCurrentFailure,
+  hasConfirmedFailure,
   isSettled,
 }: NextStepInput) {
-  if (hasCurrentFailure) {
+  if (hasConfirmedFailure) {
     return `Address the current failure in ${name} and verify again.`;
   }
-  if (
-    status === "duplicate" ||
-    status === "conflicting" ||
-    status === "invalid"
-  ) {
+  if (isObservationProblem(status)) {
     return `Ask the verifier to reconcile the ${status} observations for ${name} into one valid result.`;
   }
   if (planChange === "unverified") {

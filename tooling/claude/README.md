@@ -76,6 +76,67 @@ that status. No verdict grants merge or deployment approval.
 
 These reports describe the scripted proof. The native run verifies its transcript and executes zero project checks. The `report-evidence` case uses a private fixture that supplies project verification observations. A ref or other input can still change after the final check. The proof retains the preparation and verified proposal within one process.
 
+### Read the check report
+
+Read `checkReport` in the Claude Code proof output or Codex simulation. It
+lists evidence for the selected comparison. `Linked` means the observation
+matches the review input and, when specified, the revision. The check status
+and coverage effect show what counted. The same run ID keeps the same
+number within a check, even across base and head. When two snapshots look
+alike but their stored records differ, the report says so. `×2` means the same displayed result occurs twice.
+Actions refer to the numbered check, even when its quoted name is shortened.
+
+A new run can have the same outcome as the recorded run. These lines show why
+the earlier result cannot settle the review:
+
+```text
+Inconclusive. Check coverage incomplete.
+Check #1 "Verify visibility" (required, must pass). Recorded result stale. Recorded: head run 1 passed (observed, linked). Current: head run 2 passed (observed, linked). Record the review again with the current result for check #1.
+```
+
+Record the replacement shown above only when it is a verified pass. A
+claim or unfinished run needs a verified result first. If the plan changed
+and the now-required check lacks usable evidence, reconcile the plan and
+resolve the evidence before recording the review again.
+
+A linked explanation can settle coverage for an ordinary failed check.
+For a must-pass check, an explanation can complete coverage while the
+failure still requests changes. Fix the gate and verify a passing result
+or provide the evidence needed for an approved exception.
+
+An unavailable snapshot leaves coverage incomplete. Restore the source first.
+If the verifier then confirms an empty snapshot, an optional check can be
+skipped for ordinary coverage.
+
+```text
+The current observation source is unavailable. Ask the verifier for a valid snapshot.
+Check #1 "Performance" (optional). Usable result missing. Recorded: no observation. Current: source unavailable.
+```
+
+A must-pass failure can settle under an approved exception. The report names
+the matched base failure and the separate passing result at head. An optional
+companion can still be required for the exception. A companion must have the
+same approved obligation in both plans. Reconcile plan changes before
+reassessing the exception. Eligible companions can supply a missing result.
+Support needs a separate run from the gate's head or base failure. Record
+a replacement for the exception only when it is a verified pass linked to
+the selected head with an explicit revision. A claim, unfinished run,
+failure, unlinked result or a reused run ID needs a qualifying result first.
+If a replacement already qualifies, either fix the gate or record the
+replacement in a fresh review for the approved exception. The current review
+still requests changes until one of those options is verified.
+
+```text
+No blocking findings. Check coverage complete.
+Check #1 "Performance" (optional). Passed. Both snapshots: head passed (observed, linked). Counts toward coverage. Verified head support for #2.
+Check #2 "Verify visibility" (required, must pass). Failed. Both snapshots: base run 1 failed (observed, linked), head run 2 failed (observed, linked). Approved exception with a matching base failure and verified head passes from #1.
+```
+
+A supported blocker can request changes while required checks are still
+missing. A withheld verdict gives the recovery first and shows both snapshots
+for reference. These offline proofs run no project checks.
+Accepted scripted observations establish only what the fixture supplied.
+
 Changed text must be UTF-8. Submodule entries supply pointers. The
 [offline preparation guide](../../CONTRIBUTING.md#select-supporting-files)
 shows the shared `sourceSelection.supporting` shape and path and label

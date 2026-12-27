@@ -78,3 +78,9 @@ export const CheckRun = z.discriminatedUnion("outcome", [
   z.strictObject({ ...run, outcome: z.literal("interrupted") }),
   z.strictObject({ ...run, outcome: z.literal("incomplete") }),
 ]);
+
+export function observedOutcome(
+  observation: Pick<z.infer<typeof CheckRun>, "source" | "outcome">,
+) {
+  return observation.source === "claimed" ? "claimed" : observation.outcome;
+}

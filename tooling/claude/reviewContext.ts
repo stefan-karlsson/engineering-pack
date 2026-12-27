@@ -140,6 +140,7 @@ export function describeContextProblem(error: z.ZodError): string {
 export function parseObservations(value: unknown): Observations {
   if (!Array.isArray(value)) {
     return {
+      sourceStatus: value === undefined ? "unavailable" : "malformed",
       entries: [],
       invalidNames: [],
       hasInvalidEntries: true,

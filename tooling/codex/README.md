@@ -53,7 +53,8 @@ approval or mismatched input withholds the report. An observed fixture check
 failure can keep a simulated verdict at **Changes requested** while another
 required check is missing. The simulation runs no project checks. Its findings use the same
 [shared rules](../claude/README.md#report-findings) as the Claude Code
-offline report.
+offline report. Read `checkReport` in the simulation output for the shared
+[check summary and examples](../claude/README.md#read-the-check-report).
 
 ## Replay the contributor proof
 
