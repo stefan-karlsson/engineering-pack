@@ -2,13 +2,13 @@
 
 Engineering Pack is a set of written engineering practices for AI coding agents. It starts with one skill, `review-change`, for reviewing a code change against the requirements you agreed on.
 
-**Status: draft.** There is no published release. You can try the installed
-skill on a diff you supply. Independent review of a committed change is blocked
-in Claude Code and Codex CLI.
+**Status: draft.** There is no published release. The installed skill can
+review a supplied diff, and Claude Code on Linux can collect a small committed
+comparison for manual review. Independent review remains blocked in both clients.
 
 ## What the skill asks for
 
-You supply a diff and the requirements it should meet. The skill asks the agent for a report that starts with one of three verdicts: **Changes requested**, **Inconclusive** or **No blocking findings**. Below the verdict come:
+You supply the change and the requirements it should meet. The skill asks the agent for a report that starts with one of three verdicts: **Changes requested**, **Inconclusive** or **No blocking findings**. Below the verdict come:
 
 - **Defects:** what the change does wrong, with the location, the consequence and a correction.
 - **Omissions:** what was required and is missing.
@@ -45,15 +45,19 @@ session's permissions are unclear, stop before invoking. Use the
 [paste-ready invented example](tooling/distribution/first-use.md#first-review-example)
 if you are unsure about sharing real material.
 
-Ask for a review against the agreed requirements and include the diff. To
+For a committed comparison in Claude Code on Linux, give `/review-change`
+the base, head and agreed requirement. The skill reads the selected commits
+with Git and reports in the same conversation. [Review two commits](tooling/distribution/first-use.md#review-two-commits-in-claude-code)
+
+For a supplied diff, ask for a review against the agreed requirements and include the diff. To
 request the skill by name, start with `/review-change` in Claude Code or
 `$review-change` in Codex CLI. If you only need a summary, ask for a
 description of what changed. The [first-use example](tooling/distribution/first-use.md#first-review-example)
 uses the same diff for both requests.
 
-The manual skill inherits the session's permissions. Its request to leave
-files alone has no enforcement. Independent committed review, including
-commit selection and freshness checks, remains blocked in both clients.
+The manual skill inherits the session's permissions. The committed review
+reports the two resolved commit IDs and whether the last evidence reading
+matched. Its tool use and verdict depend on the session following the skill.
 
 The work that remains is listed in [issue 1](https://github.com/stefan-karlsson/engineering-pack/issues/1).
 

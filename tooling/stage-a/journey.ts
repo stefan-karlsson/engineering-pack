@@ -91,6 +91,7 @@ for (const scenario of ["natural-review", "summary"] as const) {
     project: alpha,
     codexVersion,
     skill: next.skill,
+    claudeBody: next.claudeBody,
     scenario,
   });
   record(scenario, alpha, next, { route: "native-scripted-delivery", clients });
@@ -101,6 +102,7 @@ const afterRemoval = await observe({
   project: alpha,
   codexVersion,
   skill: next.skill,
+  claudeBody: next.claudeBody,
   scenario: "absent",
 });
 const absent = [...nativePaths(), ownership, proofRole];
@@ -153,6 +155,7 @@ interface Build {
   readonly pin: string;
   readonly version: string;
   readonly skill: ApprovedSkill;
+  readonly claudeBody: string;
 }
 
 async function describeBuild(folder: string): Promise<Build> {
@@ -165,11 +168,21 @@ async function describeBuild(folder: string): Promise<Build> {
     content: markdown,
   });
   assert.ok(metadata);
+  const nativeMarkdown = await readFile(
+    join(folder, "claude/.claude", skillFolder, "SKILL.md"),
+    "utf8",
+  );
+  const nativeSkill = parseSkillFile({
+    path: "SKILL.md",
+    content: nativeMarkdown,
+  });
+  assert.deepEqual(nativeSkill.problems, []);
 
   return {
     folder,
     pin: hash("sha256", manifest),
     version: Provenance.parse(JSON.parse(manifest)).version,
+    claudeBody: nativeSkill.body.trim(),
     skill: {
       markdown,
       body: body.trim(),
@@ -276,7 +289,12 @@ async function trace(stage: string, project: string, build: Build) {
       return { exitCode: error.code, detail: error.stderr.trim() };
     },
   );
-  const clients = await observe({ project, codexVersion, skill: build.skill });
+  const clients = await observe({
+    project,
+    codexVersion,
+    skill: build.skill,
+    claudeBody: build.claudeBody,
+  });
   record(stage, project, build, {
     route: "native-scripted-delivery",
     installation: "installed",

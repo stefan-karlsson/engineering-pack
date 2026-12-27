@@ -1,6 +1,6 @@
 # Claude Code proof
 
-`pnpm build` puts the native skill in `dist/claude/.claude`. The skill, references and legal files are exact copies from the validated portable build. The generated definition under `dist/claude/proof/agents/code-reviewer.md` names the skill and declares Read, Grep and Glob. The proof stages this role separately from the developer's skill. The build lists every file and digest in `dist/provenance.json`.
+`pnpm build` puts the native skill in `dist/claude/.claude`. It adds manual committed intake to the validated portable skill. The references and legal files match the portable build. The generated definition under `dist/claude/proof/agents/code-reviewer.md` names the skill and declares Read, Grep and Glob. The restricted contributor proof stages this role with the portable review rules and its prepared packet. The build lists every file and digest in `dist/provenance.json`.
 
 The proof calculates the approved files and digests from the trusted, read-only pack source before it opens the candidate build. It stages those approved bytes in an empty project and checks the candidate build and staged files again at handoff. A candidate manifest cannot approve a changed role. The committed selector supplies repository identity, the resolved comparison and blob IDs. The requester supplies the approved requirements separately. Local edits are excluded.
 

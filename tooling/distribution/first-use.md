@@ -48,16 +48,16 @@ offline build or the [maintainer setup](README.md#install-or-update-the-draft)
 to prepare the checkout, then [build](../../CONTRIBUTING.md#build-the-pack).
 Stop if you cannot obtain the approved material and pin.
 
-Compare the SHA-256 of `dist/provenance.json` with that pin and the four
-portable skill files with the hashes under `skills/review-change/` in that
-manifest. Inspect the files and require that exact inventory of `SKILL.md`,
+Compare the SHA-256 of `dist/provenance.json` with that pin. For Claude Code,
+verify the four files under `claude/.claude/skills/review-change/` in the
+manifest. For Codex CLI, use `skills/review-change/`. Require the exact inventory of `SKILL.md`,
 `LICENSE`, `NOTICE` and `references/example-reviews.md`. The client and
 a local SHA-256 utility suffice when using a verified prebuilt folder.
 
 Complete the [overlap checks](#check-for-overlap) before creating the
-destination. With the client closed, copy the complete
-`dist/skills/review-change` folder into the disposable project's
-`.claude/skills/` for Claude Code or `.agents/skills/` for Codex CLI.
+destination. With the client closed, copy the complete verified
+`review-change` folder into the disposable project's `.claude/skills/`
+for Claude Code or `.agents/skills/` for Codex CLI.
 Require that the destination named `review-change` is absent, even if an
 existing folder looks identical. Compare the copied files with the verified
 source before opening the client.
@@ -96,6 +96,45 @@ installed trial. Resolve the overlap or use the verified portable
 `SKILL.md` and its bundled reference directly in a fresh session on the
 invented example, after checking permissions and data handling. Record the
 fallback as a manual trial without client discovery.
+
+## Review two commits in Claude Code
+
+Open the verified project skill at the root of a trusted Linux checkout. Use
+the current session only if its permissions and data-sharing rules allow
+sending the chosen code and requirements. Confirm the Git read through the
+session's normal permission flow. Keep the existing session settings.
+
+Check `git --version` before using this route. The reader uses
+`git --attr-source` to take diff attributes from the base commit. That option
+requires Git 2.41 or later. This walkthrough was tested on Git 2.53.0 with
+Claude Code 2.1.357 on Linux.
+
+```text
+/review-change base=refs/heads/main head=HEAD policy=docs/feed.md support=src/pinned.ts requirement=Muted clips must stay hidden, including pinned clips.
+```
+
+Replace the example refs and paths with your own. Use a full lowercase
+commit ID (40 hex digits for SHA-1 or 64 for SHA-256), `HEAD`, or a full ref
+beginning with `refs/heads/` or `refs/remotes/`. A ref must be valid in Git and
+use only ASCII letters, digits, dots, underscores, slashes and hyphens.
+Choose an ancestor of the head as the base.
+
+Separate the paths within each list with commas. You can list up to twelve
+paths across `policy=` and `support=` combined. Use repository-relative paths
+with forward slashes. Each segment may contain ASCII letters, digits, dots,
+underscores and hyphens. Empty segments and the segments `.` and `..` are
+invalid. Use `policy=none` only if no repository policy document is required.
+Use `support=none` if no other files are needed. Policy comes from the base.
+Supporting files come from the head.
+
+The Bash reader uses Git and standard Linux tools. You can use an approved
+prebuilt pack without Node or npm. It reads a small text comparison
+(10,000 bytes per read, 14,000 bytes for the rendered evidence before the
+digest) and excludes local changes. Each policy and support section gives
+the file byte count and includes its final line feeds.
+The report names both commits, the evidence digest and any missing evidence.
+If the ref moves, repeat the review or supply the original full commit IDs to
+review that fixed range. This is manual review in your session.
 
 ## First review example
 

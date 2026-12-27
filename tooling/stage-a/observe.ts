@@ -45,9 +45,14 @@ const claudeAllowedTool = "Read";
 const timeout = 25_000;
 
 export async function observe(input: ObservationInput) {
-  const { codexVersion, scenario = "explicit", ...target } = input;
+  const { codexVersion, claudeBody, scenario = "explicit", ...target } = input;
   const prompt = scenario === "summary" ? summary : review;
-  const claude = await observeClaude({ ...target, scenario, prompt });
+  const claude = await observeClaude({
+    ...target,
+    skill: { ...target.skill, body: claudeBody },
+    scenario,
+    prompt,
+  });
   const codex = await observeCodex({ ...target, scenario, prompt });
   return [claude, { client: "codex-cli", version: codexVersion, ...codex }];
 }
@@ -55,6 +60,7 @@ export async function observe(input: ObservationInput) {
 export type Scenario = "explicit" | "natural-review" | "summary" | "absent";
 
 interface ObservationInput {
+  readonly claudeBody: string;
   readonly codexVersion: string;
   readonly project: string;
   readonly skill: ApprovedSkill;

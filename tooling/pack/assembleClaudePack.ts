@@ -1,3 +1,4 @@
+import { claudeCommittedIntake } from "./claudeCommittedIntake.ts";
 import type { PackFile } from "./PackFile.ts";
 
 const portable = "skills/review-change/";
@@ -20,7 +21,7 @@ Inconclusive. Request any additional evidence by commit ID and path. Leave
 execution to a separate verifier. Report findings in the current conversation.
 `;
 
-/** Copy the approved skill intact, including its local references and licence. */
+/** Add the manual committed intake to the Claude skill. */
 export function assembleClaudePack(
   files: readonly PackFile[],
 ): readonly PackFile[] {
@@ -34,7 +35,16 @@ export function assembleClaudePack(
       .filter((file) => file.path.startsWith(portable))
       .map((file) => ({
         path: `${native}${file.path}`,
-        content: file.content,
+        content:
+          file.path === `${portable}SKILL.md`
+            ? addCommittedIntake(file.content)
+            : file.content,
       })),
   ];
+}
+
+function addCommittedIntake(markdown: string) {
+  const bodyStart = markdown.indexOf("\n---\n") + "\n---\n".length;
+
+  return `${markdown.slice(0, bodyStart)}\n${claudeCommittedIntake}${markdown.slice(bodyStart).trimStart()}`;
 }

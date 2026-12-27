@@ -7,13 +7,16 @@ disabled in both clients.
 | Route | Claude Code 2.1.357 | Codex CLI 0.174.0 |
 | --- | --- | --- |
 | Manual review of a supplied diff | Use `/review-change` in a trusted session with the approved requirements and diff. Review uses that session's permissions. | Use `$review-change` with the same inputs and session checks. |
+| Manual review of two explicit commits | Use `/review-change` with the base, head and agreed requirement. The skill reads the selected Git objects under the current session permissions. | Use the supplied-diff route. |
 | Scripted delivery after native install and restart | Fixture observed the project skill and the exact reference through Read. | Fixture observed the project skill. The reference matched on disk. Nested Bubblewrap refused the in-client read. A successful native read remains unobserved on this host. |
 | Regular independent review of a committed change | Disabled. The contributor reviewer role is absent from the installed project. | Disabled. The installed launcher exits 3 before it starts a session. |
 | Independent enforcement in a contributor fixture | The delegated proof exercises a writable parent and restricted reviewer in its test setup. The regular installed route still lacks enforcement evidence. | The read-only write was denied. Its matched workspace-write control did not create the file. Enforcement remains unqualified. |
 
-The manual route has no committed selection or freshness guarantee. Use the
-[manual first-use steps](../distribution/first-use.md) to check permissions
-before entering a real diff. The scripted endpoints check delivery only.
+Claude Code on Linux also supports [manual committed intake](../distribution/first-use.md#review-two-commits-in-claude-code).
+The scripted replay checks the installed handoff, the native Bash results and
+the last Git reading. The manual skill depends on the session following its
+instructions. Use the [first-use steps](../distribution/first-use.md) to check
+permissions before entering real material.
 Interactive activation, natural-language selection, summary behaviour with a
 model, authenticated review quality and the first-use time target remain
 unverified. macOS, Windows, WSL,

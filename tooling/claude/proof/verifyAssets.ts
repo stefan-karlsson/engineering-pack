@@ -32,24 +32,26 @@ export async function approveAssets(source: string): Promise<ApprovedAssets> {
   const manifest = contents.get("provenance.json");
   const role = contents.get(reviewerPath);
   const nativeSkill = contents.get(`${directory}${skill}`);
-  assert.ok(manifest && role && nativeSkill);
+  const portableSkill = contents.get(skill);
+  assert.ok(manifest && role && nativeSkill && portableSkill);
   assert.match(
     role,
     /^---\nname: code-reviewer\ndescription: [^\n]+\ntools: Read, Grep, Glob\nskills:\n {2}- review-change\n---\n/,
   );
-  assert.equal(nativeSkill, contents.get(skill));
   const native = new Map(
     Array.from(contents)
       .filter(([path]) => path.startsWith(directory))
       .map(([path, content]) => [path.slice(directory.length), content]),
   );
+  // The restricted proof receives its prepared packet and portable review rules.
+  native.set(skill, portableSkill);
   native.set(reviewer, role);
 
   return {
     packVersion: read.source.version,
     packDigest: hash("sha256", manifest),
     roleBody: getBody(role),
-    skillBody: getBody(nativeSkill),
+    skillBody: getBody(portableSkill),
     native,
     files: toDigests(native),
     buildFiles: toDigests(contents),
