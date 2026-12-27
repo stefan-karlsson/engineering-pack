@@ -1,11 +1,12 @@
 # Distribute a reviewed version
 
 Prepare the approved native files in a disposable checkout of the team
-repository. Review and commit those files and `engineering-pack.lock.json`
+repository. Close both clients and keep one maintainer in the checkout while
+applying, removing or recovering the pack. Review and commit those files and `engineering-pack.lock.json`
 together. Each repository carries its own version. Developers pull the
 files and open the trusted project in their existing client.
 
-## Prepare and check the files
+## Install or update the draft
 
 1. Build the pack from a clean approved source with `pnpm build`. Obtain
    the SHA-256 digest of `dist/provenance.json` from the pack review.
@@ -33,10 +34,19 @@ The Codex launcher prints why independent review is unavailable and exits
 with status 3. Run it with `sh .codex/review-change.sh` from the repository root.
 
 The maintainer commands need the same Node installation as the pack build.
-Developers use the committed native files directly. The verification command
-checks file bytes and the record against the approved build. To check a client
-session, restart it at the project root and inspect the available
-`review-change` skill and its source.
+Developers use the committed native files directly. Run `status --project "$TEAM_CHECKOUT"` through the same command to see the
+recorded version and whether its managed bytes match. Run `verify` with the
+pin for the intended version to check those bytes against the approved build.
+A matching old record cannot pass verification for a different approved build.
+
+To check what loads, close existing Claude Code and Codex sessions
+and start a new session in each client at the project root. Find
+`review-change` and check its source, then invoke it with an invented review
+request. Compare the loaded skill and its local reference with the intended
+version. After removal, check that neither client offers the project skill.
+If you see an unexpected copy, inspect personal skills, ancestor repositories,
+plugins and managed settings before using it. The maintainer commands report
+only files and ownership on disk.
 
 ## Transfer ownership
 
@@ -60,9 +70,10 @@ records and inconsistent claims stop the transfer. Resolve those in APM
 before retrying. A maintainer can adopt existing project files that match the
 approved build byte for byte by appending `--adopt` to the first command.
 A differing file needs to be moved aside or incorporated into a newly reviewed
-build. An update preserves the existing permission bits on managed files and
-the project record. Clear special permission bits before retrying an update
-that reports them. Settings and unrelated files stay in place.
+build. An update preserves the existing rwx bits on managed files and the project
+record. A readable file can be replaced in a writable parent directory even
+when the file itself is read-only. Clear special permission bits before retrying
+an update that reports them. Settings and unrelated files stay in place.
 
 ### Hand off native files to APM
 
@@ -101,16 +112,96 @@ with `--adopt` for the separately kept, byte-identical launcher, then verify the
 native record and both review blocks. Restore the saved extra notes only to
 paths that the pack does not own.
 
-## Recover a draft or remove the pack
+## Remove the native pack
 
-Keep clients closed and prepare one update at a time in the disposable
-checkout. Each file is replaced separately and the record is written last.
-If an update stops partway through, verification refuses a mixed version.
-Compare the affected paths against the previous commit. Save any local edits,
-then restore the prior managed paths from Git and verify them before retrying.
-For an interrupted first adoption, inspect the files and use `--adopt` only
-when every existing destination still matches the approved build.
+Use the approved build and pin for the installed version.
 
-To roll back or remove a published copy, review the managed paths and prepare
-a Git change to those paths and the record. Save any edits before restoring
-or removing the paths. Leave other files in the same directories in place.
+```sh
+node tooling/distribution/main.ts remove \
+  --project "$TEAM_CHECKOUT" --approved "$PACK_DIST" --pin "$APPROVED_SHA256"
+node tooling/distribution/main.ts status --project "$TEAM_CHECKOUT"
+```
+
+The command removes the files in the reviewed ownership record and the record
+itself. It leaves directories, extra files, settings and review records in
+place. If it reports a missing or edited file, save any edit outside skill
+discovery. Restore the exact reviewed file before trying again. An unowned copy
+must be handled by its owner. Review the removal in Git before committing.
+
+## Recover an interrupted operation
+
+A draft can contain a mix of versions until recovery finishes. Leave both
+clients closed. `status` and `verify` stop while
+`engineering-pack.recovery.json` exists, even if the last file change already
+finished. The record holds the prior bytes and rwx bits for the managed paths.
+Keep it in the original checkout and out of Git. A copied record is refused even when the other
+checkout has the same approved files. If the original checkout was moved or
+replaced, save the record and reconcile the managed paths against the reviewed
+Git state.
+
+Use the same approved build and pin that started the operation, including for
+rollback. Choose one command.
+
+```sh
+node tooling/distribution/main.ts retry \
+  --project "$TEAM_CHECKOUT" --approved "$PACK_DIST" --pin "$APPROVED_SHA256"
+node tooling/distribution/main.ts rollback \
+  --project "$TEAM_CHECKOUT" --approved "$PACK_DIST" --pin "$APPROVED_SHA256"
+```
+
+- `retry` finishes the interrupted install, update or removal.
+- `rollback` restores the prior managed bytes, rwx bits and pack ownership.
+  Restored files take their filesystem owner, group and ACL from normal file
+  creation. A clean first install rolls back to no pack. If you had adopted
+  matching files, rollback returns them to their original unowned state.
+  `status` then reports an unowned file because there is no ownership record
+  to claim it. Review those files before adopting them again or moving them
+  aside.
+- If a file changed during recovery, copy the reported file out of discovery.
+  Restore its bytes and permissions to either recorded version before trying
+  again. Take the prior copy from the reviewed checkout or the recovery record.
+  Take the intended copy from the approved build. A path absent from that
+  version must be absent on disk too.
+- If another owner appeared or permissions changed, resolve the reported
+  ownership or permission problem and run the same recovery command again.
+
+Run `status`, verify the intended approved version if installed, and check
+both clients after restarting. To roll back a completed publication, review
+a Git revert of the managed paths and ownership record. Save local edits
+before restoring any files.
+
+### Inspect a staging file after a stop
+
+A stop before journal publication can leave staging bytes without a live
+record. No managed path has changed at that point. A stop after a new file
+is linked and before cleanup can leave its staging name linked to the live
+file. The command refuses a live managed file or journal with multiple hard
+links. Moving the staging name on the same filesystem leaves the two names
+linked.
+
+Keep the writer stopped. Identify the staging name by inspecting the affected
+directory and confirming it has the same device and inode as the reported live
+path. A name of the form `<target>.<uuid>.tmp` is a clue. If you cannot identify
+the other name or who owns it, stop and resolve that with its owner.
+
+On Linux, use `realpath -e` to check that the confirmed staging name and the
+live file resolve to two distinct entries. Check that neither original path
+traverses a symlink. If you need a saved copy, make it at a new path outside
+skill discovery and confirm that `test "$copy" -ef "$live"` is false. Use the
+two confirmed absolute paths to detach the staging name.
+
+```sh
+test "$candidate" != "$live" &&
+  test -f "$candidate" && test -f "$live" &&
+  test "$candidate" -ef "$live" &&
+  unlink -- "$candidate"
+stat -c '%h' -- "$live"
+```
+
+Continue only when the live file's link count is one. Preserve any unrelated
+file, including a file with a similar name. If a staging file has no live
+counterpart, inspect it separately and keep it when ownership is unclear.
+
+Use one writer in the checkout. Checks can detect changes between individual
+file operations. Storage failure or power loss can require the reviewed Git
+copy.

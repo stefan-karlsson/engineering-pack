@@ -10,7 +10,7 @@ const skillFiles = [
   "NOTICE",
   "references/example-reviews.md",
 ];
-const nativePaths = [
+export const nativePaths = [
   ...skillFiles.map((name) => `.claude/skills/review-change/${name}`),
   ...skillFiles.map((name) => `.agents/skills/review-change/${name}`),
   ".codex/review-change.sh",

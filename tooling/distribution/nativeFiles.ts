@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import { lstat, mkdir, open, rename, rm } from "node:fs/promises";
+import { type BigIntStats, constants } from "node:fs";
+import { link, lstat, mkdir, open, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { findKind } from "../files/readTextFile.ts";
 
@@ -62,7 +62,12 @@ export async function findFilePermissions(root: string, path: string) {
     throw new Error(`Expected a regular file: ${join(root, path)}`);
   }
 
-  const { mode } = await lstat(join(root, path));
+  const { mode, nlink } = await lstat(join(root, path));
+  if (nlink !== 1) {
+    throw new Error(
+      `Multiple hard links to ${path}. Identify the other names by device and inode. Preserve separate copies if needed, then unlink only confirmed aliases before retrying.`,
+    );
+  }
   if ((mode & 0o7000) !== 0) {
     throw new Error(
       `Clear the special permission bits on ${join(root, path)} before distribution.`,
@@ -71,31 +76,50 @@ export async function findFilePermissions(root: string, path: string) {
   return mode & 0o777;
 }
 
-export async function replaceFile(
-  root: string,
-  path: string,
-  content: Uint8Array,
-) {
+interface ReplaceFileInput {
+  readonly root: string;
+  readonly path: string;
+  readonly content: Uint8Array;
+  readonly mode: number;
+  readonly isNew: boolean;
+  readonly check: () => Promise<void>;
+}
+
+export async function replaceFile(input: ReplaceFileInput) {
+  const { root, path, content, mode, isNew, check } = input;
   const target = join(root, path);
-  const permissions = await findFilePermissions(root, path);
+  await check();
   await mkdir(dirname(target), { recursive: true });
   const temporary = `${target}.${randomUUID()}.tmp`;
-  const file = await open(
-    temporary,
-    "wx",
-    permissions === undefined ? 0o644 : 0o600,
-  );
+  await using file = await open(temporary, "wx", 0o600);
+  const staged = await file.stat({ bigint: true });
   try {
-    try {
-      await file.writeFile(content);
-      if (permissions !== undefined) {
-        await file.chmod(permissions);
-      }
-    } finally {
-      await file.close();
+    await file.writeFile(content);
+    await file.chmod(mode);
+    await check();
+    if (!(await isStagedFile(temporary, staged))) {
+      throw new Error(`Staging file changed before publication: ${temporary}`);
     }
-    await rename(temporary, target);
+    if (isNew) {
+      await link(temporary, target);
+    } else {
+      await rename(temporary, target);
+    }
   } finally {
-    await rm(temporary, { force: true });
+    if (await isStagedFile(temporary, staged)) {
+      await rm(temporary, { force: true });
+    }
+  }
+}
+
+async function isStagedFile(path: string, staged: BigIntStats) {
+  try {
+    const current = await lstat(path, { bigint: true });
+    return current.dev === staged.dev && current.ino === staged.ino;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return false;
+    }
+    throw error;
   }
 }

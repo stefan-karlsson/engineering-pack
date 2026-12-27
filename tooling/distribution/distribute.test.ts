@@ -248,6 +248,32 @@ test("rejects an unsafe destination and a project reviewer role before writing",
   await assert.rejects(readFile(join(project, skill)), { code: "ENOENT" });
 });
 
+test("refuses an update from a different source before changing any managed bytes", async () => {
+  await using source = await createSource();
+  const fixture = await createFixture(source.outside);
+  const foreign = await createBuild(
+    source.outside,
+    "81.0.0",
+    "https://example.com/other",
+  );
+
+  await distribute(fixture);
+
+  const project = fixture.roots.project;
+  const before = await Promise.all(
+    [skill, ownershipPath].map((path) => readFile(join(project, path))),
+  );
+  await assert.rejects(
+    distribute({ ...fixture, ...foreign }),
+    /different pack source/u,
+  );
+  const after = await Promise.all(
+    [skill, ownershipPath].map((path) => readFile(join(project, path))),
+  );
+
+  assert.deepEqual(after, before);
+});
+
 async function createFixture(root: string) {
   const project = await createProject(root, "first");
   const home = await createProject(root, "home");
@@ -270,11 +296,15 @@ async function createProject(root: string, name: string) {
   return path;
 }
 
-async function createBuild(root: string, version: string) {
+async function createBuild(
+  root: string,
+  version: string,
+  repository = "https://example.com/fixture",
+) {
   const packageResult = assemblePack({
     name: "fixture-pack",
     version,
-    repository: "https://example.com/fixture",
+    repository,
     license: apacheLicense,
     notice: "Fixture notice.\n",
     skillFiles: [
