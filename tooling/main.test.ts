@@ -7,6 +7,10 @@ import { test } from "node:test";
 import { createSource, writeSkill } from "./testing/createSource.ts";
 
 const main = join(import.meta.dirname, "main.ts");
+const exampleSkillPath = "skills/clarify-handoff/SKILL.md";
+const exampleSkill = await readFile(
+  join(import.meta.dirname, "examples", "clarify-handoff", "SKILL.md"),
+);
 
 const run = (root: string, ...options: readonly string[]) => {
   const { status, stdout, stderr } = spawnSync(
@@ -61,7 +65,35 @@ test("a build writes what provenance.json lists, with the right digests", async 
   assert.equal(written.length, 4);
 });
 
+test("the documented skill passes the check and builds unchanged", async () => {
+  await using source = await createSource({ [exampleSkillPath]: exampleSkill });
+
+  assert.deepEqual(run(source.root, "check"), {
+    status: 0,
+    stdout: "The pack is valid: 8 files.\n",
+    stderr: "",
+  });
+  assert.deepEqual(run(source.root, "build"), {
+    status: 0,
+    stdout: "Wrote 8 files to dist.\n",
+    stderr: "",
+  });
+  assert.deepEqual(
+    await readFile(join(source.root, "dist", exampleSkillPath)),
+    exampleSkill,
+  );
+});
+
 const mistakes = {
+  "the documented skill with a mismatched name": {
+    changes: {
+      [exampleSkillPath]: exampleSkill
+        .toString("utf8")
+        .replace("name: clarify-handoff\n", "name: clarify-handoffs\n"),
+    },
+    stderr:
+      'skills/clarify-handoff/SKILL.md: The name "clarify-handoffs" differs from the folder name. Rename one so they match.\n',
+  },
   "invalid metadata": {
     changes: {
       "skills/alpha/SKILL.md": writeSkill("alpha").replace("Apache-2.0", "MIT"),

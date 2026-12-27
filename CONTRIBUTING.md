@@ -23,10 +23,72 @@ These needs are for contributors only. A person who uses a skill does not have t
 
 Each skill is a folder in `skills/` with a `SKILL.md` file, in the [Agent Skills format](https://agentskills.io/specification). Edit it there. There is no second copy to update.
 
+If you're writing your first portable skill, start with the [one-file example](#try-a-one-file-skill).
+
 1. Decide what the agent does wrong today, and find a small diff that shows it.
 2. Edit `SKILL.md`. Put material that only some reviews need in `references/`, and link to it from `SKILL.md`.
 3. Run `pnpm check`.
 4. Try the skill on your small diff in an agent you already use. Say in the pull request which agent, version and model you used and what happened. If you did not try it, say so. The automated checks cannot tell whether an agent follows the skill.
+
+### Try a one-file skill
+
+Use a disposable source copy and install the development packages as shown
+[above](#contributing). The [example SKILL.md](tooling/examples/clarify-handoff/SKILL.md)
+shows the whole skill. It needs three metadata fields and instructions for
+turning a handoff note into a task, an owner and a next step.
+
+From the root of your source copy, create a new folder that matches the
+skill's `name`, then copy the file and check the pack. If the folder already
+exists or can't be created, the block stops before copying.
+
+```sh
+mkdir skills/clarify-handoff &&
+  cp tooling/examples/clarify-handoff/SKILL.md skills/clarify-handoff/SKILL.md &&
+  node tooling/main.ts check
+```
+
+To resume with an existing draft, keep your file and run
+`node tooling/main.ts check` on its own before building.
+
+Look for `The pack is valid:` followed by the file count. Build and compare
+the portable skill with your source. A successful `cmp` prints nothing.
+
+```sh
+pnpm build &&
+  cmp skills/clarify-handoff/SKILL.md dist/skills/clarify-handoff/SKILL.md
+```
+
+In your editor, open `skills/clarify-handoff/SKILL.md`. Change
+`name: clarify-handoff` to `name: clarify-handoffs`, save the file, and check
+the pack.
+
+```sh
+node tooling/main.ts check
+```
+
+The check exits with status 1 and prints this correction.
+
+```text
+skills/clarify-handoff/SKILL.md: The name "clarify-handoffs" differs from the folder name. Rename one so they match.
+```
+
+Restore `name: clarify-handoff` in your editor and save the file.
+
+A successful build includes the skills in `skills/` that passed validation,
+including uncommitted skills. A failed build may leave the previous
+`dist/` in place. Check for a successful build before using its output.
+
+To adapt the example, pick a name for your practice, update the folder and
+`name` together, and write your own description and instructions. After
+restoring or adapting the file, run the check and build again.
+
+```sh
+node tooling/main.ts check && pnpm build
+```
+
+Find the built `SKILL.md` under `dist/skills/` in the folder named for your
+skill. These steps check the file and its build output. Agent behavior needs
+a separate trial.
 
 ## Change an example review
 
