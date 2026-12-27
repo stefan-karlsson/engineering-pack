@@ -54,7 +54,7 @@ async function recordDelivery(sandbox: Sandbox) {
   }
   await record("delivery-summary", {
     comparison: packet.snapshot.comparison,
-    requestedPolicy: packet.snapshot.requestedPolicy,
+    requestedReviewPolicy: packet.snapshot.requestedPolicy,
     inputSha256: packet.inputSha256,
     ...result,
   });

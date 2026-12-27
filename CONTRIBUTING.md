@@ -63,6 +63,13 @@ These commands check the build. The recorded timing trials also required a
 private harness with fresh homes and network isolation.
 [Measurement outline](tooling/distribution/first-use.md#offline-measurement-outline)
 
+## Reproduce the installed Stage A checks
+
+Use the [Stage A guide](tooling/stage-a/README.md) to trace installation,
+update, restart and removal in both clients with local scripted responses.
+It lists the tested versions, the proof cases for stale committed evidence
+and the gaps that keep independent review blocked.
+
 ## Replay the development grader
 
 Run this from the Engineering Pack root with Node 24 or 26 and pnpm 11.29.0.

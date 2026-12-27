@@ -23,6 +23,14 @@ mount=(--ro-bind "$project" /project)
 fixture=()
 command=(--chdir /work -- /usr/bin/timeout -k 3 55 node /project/tooling/claude/proof/run.ts "$scenario" "$(readlink /proc/self/ns/net)")
 case "$scenario" in
+  journey)
+    codex=$(readlink -f "${EP_CODEX:?Pass the local Codex CLI executable}")
+    printf '%s  %s\n' \
+      3ad531ae35b6619a9a6545d8d337aefb6efe9a63c7595da813a2c1e837944c1f "$codex" |
+      sha256sum --quiet --check
+    mount+=(--ro-bind "$codex" /opt/cli/codex)
+    command=(--chdir /work -- /usr/bin/timeout -k 3 180 node /project/tooling/stage-a/journey.ts "$(readlink /proc/self/ns/net)")
+    ;;
   install)
     mount=(--bind "$project" /project --bind "${EP_STORE:?Pass a private copy of the local store}" /store
       --bind "${EP_CACHE:?Pass a private copy of the pnpm verification cache}" /cache)

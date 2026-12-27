@@ -226,6 +226,7 @@ function verifyRecording(input: EvidenceInput, frames: FrameDigests) {
     skillSha256: hash("sha256", skill),
     reply: wire.reply,
     threadId: terminal.threadId,
+    fileChangeStatus: terminal.writeStatus ?? "not-emitted",
   } as const;
 }
 

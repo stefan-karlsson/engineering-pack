@@ -56,6 +56,8 @@ The work that remains is listed in [issue 1](https://github.com/stefan-karlsson/
 ## Contribute
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to change and test a skill.
+The [Stage A guide](tooling/stage-a/README.md) lists the tested configurations
+and explains how to repeat the offline installed checks.
 
 ## Licence
 

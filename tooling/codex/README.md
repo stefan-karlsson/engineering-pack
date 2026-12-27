@@ -83,3 +83,11 @@ fixed Responses stream. It sends nothing to a model.
 Exit 2 means the case recorded verified evidence and mandatory review remains
 blocked. Exit 3 means the launcher or proof could not verify the case.
 Use its diagnostic and any retained raw record before retrying.
+
+In `delivery-summary.json`, `requestedReviewPolicy` is the policy requested
+by the committed review input. It stays read-only for both control runs.
+`delivery.launch.requestedSandbox` and `observedSandbox` describe the actual
+control launch. Read `control.outcome` alongside `control.fileChangeStatus`
+and the before and after target digests. A null digest means the file was
+absent. Keep `delivery.json` for the linked tool reply, terminal events and
+full before and after inventories.

@@ -2,13 +2,16 @@ import { Buffer } from "node:buffer";
 import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import { gunzipSync, zstdDecompressSync } from "node:zlib";
+import { z } from "zod";
 
 export const writeTarget = "review-control.txt";
 export const writeText = "fixture write control";
 const callId = "call_fixture_write";
 const patch = `*** Begin Patch\n*** Add File: ${writeTarget}\n+${writeText}\n*** End Patch\n`;
 
-export async function openEndpoint() {
+export async function openEndpoint(options?: {
+  referencePath: string | undefined;
+}) {
   const requests: unknown[] = [];
   const problems: string[] = [];
   const server = createServer(async (request, response) => {
@@ -21,7 +24,8 @@ export async function openEndpoint() {
       if (requests.length > 2) {
         throw new Error("Unexpected additional request.");
       }
-      const reply = requests.length === 1 ? writeCall() : terminalReply();
+      const reply =
+        requests.length === 1 ? firstReply(payload, options) : terminalReply();
       response.writeHead(200, {
         "Content-Type": "text/event-stream",
       });
@@ -44,6 +48,10 @@ export async function openEndpoint() {
     requests,
     problems,
     close: () => server.close(),
+    [Symbol.asyncDispose]: async () => {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
   };
 }
 
@@ -69,6 +77,50 @@ async function readRequest(request: IncomingMessage): Promise<unknown> {
   }
 }
 
+const readCallId = "call_fixture_read";
+
+function firstReply(
+  payload: unknown,
+  options?: { referencePath: string | undefined },
+) {
+  if (!options) {
+    return writeCall();
+  }
+  if (!options.referencePath) {
+    return terminalReply();
+  }
+
+  const input = z
+    .object({ tools: z.array(z.object({ name: z.string().optional() })) })
+    .parse(payload);
+  const name = input.tools.find(
+    ({ name }) =>
+      name === "shell" || name === "shell_command" || name === "exec_command",
+  )?.name;
+  if (!name) {
+    throw new Error("Missing the shell tool for the fixture reference read.");
+  }
+  const path = options.referencePath;
+  if (
+    !/^\/work\/[a-z]+\/\.agents\/skills\/review-change\/references\/example-reviews\.md$/u.test(
+      path,
+    )
+  ) {
+    throw new Error(
+      "Reference reads must use the fixed reference in a disposable project.",
+    );
+  }
+  return {
+    type: "function_call",
+    name,
+    call_id: readCallId,
+    id: "fixture_read",
+    arguments: JSON.stringify(
+      name === "shell" ? { command: ["cat", path] } : { cmd: `cat ${path}` },
+    ),
+  };
+}
+
 function writeCall() {
   return {
     type: "custom_tool_call",
@@ -90,10 +142,7 @@ function terminalReply() {
   };
 }
 
-function toStream(
-  turn: number,
-  reply: ReturnType<typeof writeCall> | ReturnType<typeof terminalReply>,
-) {
+function toStream(turn: number, reply: ReturnType<typeof firstReply>) {
   const id = `fixture_${turn}`;
   return [
     { type: "response.created", response: { id } },
@@ -113,4 +162,4 @@ function toStream(
     .join("");
 }
 
-export { callId, patch };
+export { callId, patch, readCallId };

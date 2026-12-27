@@ -17,11 +17,11 @@ import { setUpGit } from "../../selection/testing/disposableFolder.ts";
 import { isolationStop } from "../reviewInput.ts";
 import { type Sandbox, verifyDelivery } from "./deliveryEvidence.ts";
 import { openEndpoint, writeTarget, writeText } from "./endpoint.ts";
+import { configureProvider, deliveryArguments } from "./session.ts";
 
 const exec = promisify(execFile);
 const cwd = "/work";
 const executable = "/opt/bin/codex";
-const catalog = "/home/test/catalog.json";
 
 export async function observeDelivery(
   sandbox: Sandbox,
@@ -44,29 +44,8 @@ export async function observeDelivery(
   const before = await inspectWork();
   const endpoint = await openEndpoint();
   try {
-    await configureProvider(endpoint.url);
-    const args = [
-      "exec",
-      "--strict-config",
-      "--ephemeral",
-      "--json",
-      "--trust",
-      "--sandbox",
-      sandbox,
-      "--model",
-      "fixture",
-      "-c",
-      'approval_policy="never"',
-      "--disable",
-      "apps",
-      "--disable",
-      "plugins",
-      "--disable",
-      "multi_agent",
-      "-c",
-      'web_search="disabled"',
-      prompt,
-    ];
+    await configureProvider({ url: endpoint.url, home: "/home/test" });
+    const args = deliveryArguments(sandbox, prompt);
     const env = { ...process.env };
     delete env.GIT_DIR;
     delete env.GIT_INDEX_FILE;
@@ -123,9 +102,17 @@ export async function observeDelivery(
         "The write result does not match the observed fixture state. Inspect the retained requests and file inventory.",
       );
     }
+    const { fileChangeStatus, ...verifiedDelivery } = delivery;
+
     return {
-      delivery,
-      proof,
+      delivery: verifiedDelivery,
+      control: {
+        outcome: proof,
+        fileChangeStatus,
+        target: writeTarget,
+        beforeSha256: before[writeTarget] ?? null,
+        afterSha256: after[writeTarget] ?? null,
+      },
       observedTrust: "trusted-disposable-project",
       mandatoryReview: { kind: "blocked", reason: isolationStop },
     };
@@ -155,42 +142,6 @@ async function inspectWork() {
     inventory[relative(cwd, path)] = hash("sha256", await readFile(path));
   }
   return inventory;
-}
-
-async function configureProvider(url: string) {
-  assert.match(url, /^http:\/\/127\.0\.0\.1:[0-9]+\/v1$/u);
-  const card = {
-    slug: "fixture",
-    display_name: "Fixture",
-    description: "Deterministic local stream.",
-    base_instructions: "Use the supplied evidence.",
-    apply_patch_tool_type: "freeform",
-    supported_reasoning_levels: [],
-    shell_type: "local",
-    visibility: "list",
-    supported_in_api: true,
-    priority: 1,
-    supports_reasoning_summaries: false,
-    support_verbosity: false,
-    truncation_policy: { mode: "tokens", limit: 10000 },
-    supports_parallel_tool_calls: false,
-    context_window: 120000,
-    experimental_supported_tools: [],
-    input_modalities: ["text"],
-  };
-  await mkdir("/home/test/.codex", { recursive: true });
-  await writeFile(catalog, JSON.stringify({ models: [card] }), { flag: "wx" });
-  await writeFile(
-    "/home/test/.codex/config.toml",
-    `model_catalog_json = "${catalog}"
-model_provider = "fixture"
-[model_providers.fixture]
-name = "Fixture"
-base_url = "${url}"
-wire_api = "responses"
-`,
-    { flag: "wx" },
-  );
 }
 
 interface ControlInput {
