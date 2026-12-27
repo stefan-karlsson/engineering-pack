@@ -5,27 +5,51 @@ repository. Close both clients and keep one maintainer in the checkout while
 applying, removing or recovering the pack. Review and commit those files and `engineering-pack.lock.json`
 together. Each repository carries its own version. Developers pull the
 files and open the trusted project in their existing client.
+[First-use steps and measurement](first-use.md)
 
 ## Install or update the draft
 
-1. Build the pack from a clean approved source with `pnpm build`. Obtain
-   the SHA-256 digest of `dist/provenance.json` from the pack review.
-2. Run the following from the Engineering Pack checkout. Supply the approved
-   build folder, its digest, and the root of a Git checkout. The root must
-   have a real `.git` directory or a valid `.git` pointer file, as used
-   by a linked worktree. A symlinked `.git` marker is refused.
+1. Get the reviewed Engineering Pack source from the maintainer and the
+   SHA-256 digest of `dist/provenance.json` from the pack review. No release
+   download is available. You can use the maintainer's reviewed build or
+   build the approved source and verify it against the reviewer-supplied pin.
+2. In the clean Engineering Pack source checkout, use Git on PATH, Node 24
+   or 26 and pnpm 11.29.0. Install dependencies even with a prebuilt pack.
+   The distribution command runs from this source checkout and imports the
+   installed packages. [Offline dependency install](../../CONTRIBUTING.md#check-a-draft-offline)
+
+   ```sh
+   pnpm install --frozen-lockfile --ignore-scripts
+   ```
+
+   If you need the build, run `pnpm build` after the install.
+3. Before applying, inspect your target worktree and the client settings.
+   [Ownership and destination checks](first-use.md#check-for-overlap)
+   [Home overrides and ownership transfer](#transfer-ownership)
+   Work from a clean, disposable team checkout. It needs a real `.git`
+   directory or a valid `.git` pointer file. Choose a real checkout path
+   with unlinked destinations. If this is an update, verify the existing
+   files against their approved build and compare the worktree with its
+   reviewed revision. Stop for edits, unknown ownership, links or recovery.
+4. Set `TEAM_CHECKOUT` to the absolute root of that team checkout and
+   `PACK_DIST` to the absolute directory containing the approved
+   `provenance.json`. Set `APPROVED_SHA256` to its 64-character lowercase
+   SHA-256 from the pack review. Run these commands from the prepared
+   Engineering Pack checkout.
 
    ```sh
    node tooling/distribution/main.ts apply \
-     --project "$TEAM_CHECKOUT" --approved "$PACK_DIST" --pin "$APPROVED_SHA256"
+     --project "$TEAM_CHECKOUT" --approved "$PACK_DIST" --pin "$APPROVED_SHA256" &&
    node tooling/distribution/main.ts verify \
-     --project "$TEAM_CHECKOUT" --approved "$PACK_DIST" --pin "$APPROVED_SHA256"
+     --project "$TEAM_CHECKOUT" --approved "$PACK_DIST" --pin "$APPROVED_SHA256" &&
    git -C "$TEAM_CHECKOUT" status --short -- .claude .agents .codex engineering-pack.lock.json
    ```
 
-3. Review the changed files and the ownership record. Check the source, version,
-   digest and per-file hashes. Include only the reviewed pack paths in your
-   team's commit. Use a new pack version when the build changes.
+5. Proceed only after verification passes and you have inspected the changes,
+   including new files. Compare the record's source, version, provenance pin
+   and file hashes with the approval. Invoke the skill only after those checks.
+   Review the exact files and record before any team commit. Use a new pack
+   version when the build changes.
 
 The project receives the full skill and local reference for each client,
 including the licence and notice. Claude Code independent review stays
@@ -33,20 +57,17 @@ disabled. The contributor proof role stays with the contributor tooling.
 The Codex launcher prints why independent review is unavailable and exits
 with status 3. Run it with `sh .codex/review-change.sh` from the repository root.
 
-The maintainer commands need the same Node installation as the pack build.
-Developers use the committed native files directly. Run `status --project "$TEAM_CHECKOUT"` through the same command to see the
-recorded version and whether its managed bytes match. Run `verify` with the
-pin for the intended version to check those bytes against the approved build.
-A matching old record cannot pass verification for a different approved build.
+Teammates use the committed native files directly. Run
+`node tooling/distribution/main.ts status --project "$TEAM_CHECKOUT"` to
+see what the local record owns. Verify with the intended pin when checking
+against an approved build. An older version can have a matching local record
+and still fail that check.
 
-To check what loads, close existing Claude Code and Codex sessions
-and start a new session in each client at the project root. Find
-`review-change` and check its source, then invoke it with an invented review
-request. Compare the loaded skill and its local reference with the intended
-version. After removal, check that neither client offers the project skill.
-If you see an unexpected copy, inspect personal skills, ancestor repositories,
-plugins and managed settings before using it. The maintainer commands report
-only files and ownership on disk.
+Use fresh sessions and the [client checks](first-use.md#check-what-the-client-loads)
+after verification and inspection. Try the
+[invented example](first-use.md#first-review-example) after confirming the
+intended source and session permissions. After removal, check that neither
+client offers the project skill. The maintainer commands check disk state.
 
 ## Transfer ownership
 
@@ -57,8 +78,9 @@ whose personal files you intend to check. Set each override to an absolute
 path or unset it to use the default. Empty and relative values are refused,
 because the client and maintainer command may start in different directories.
 Destinations that overlap a resolved personal configuration path are refused,
-including paths that do not exist yet. Inspect enabled plugins and managed settings in the client
-separately.
+including paths that do not exist yet. Before applying or transferring,
+inspect enabled plugins and managed settings separately. The command cannot
+resolve those sources for you.
 
 If a personal or other native owner overlaps, have its owner move only the
 reported definition out of discovery. Keep a copy that preserves local edits

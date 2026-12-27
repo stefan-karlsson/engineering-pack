@@ -40,6 +40,29 @@ In the third example, the reviewer cannot see `findPinnedClips`. The file with t
 
 The examples ship with the skill, so an agent may have seen them. Do not use them to measure how well it reviews.
 
+## Check a draft offline
+
+Run this in a fresh disposable source copy with Node 24 or 26 and pnpm
+11.29.0. Use a preloaded store and verification cache for this lockfile.
+Set `PNPM_STORE` and `PNPM_CACHE` to those private directories. Use the local
+pnpm executable or a preloaded Corepack cache.
+
+```sh
+export COREPACK_ENABLE_NETWORK=0
+export pnpm_config_verify_deps_before_run=false
+pnpm install --offline --frozen-lockfile --ignore-scripts \
+  --store-dir="$PNPM_STORE" --cache-dir="$PNPM_CACHE"
+pnpm check
+pnpm build
+```
+
+Keep supply-chain verification enabled. A missing package or verification
+record blocks the offline run. Repeat with the other Node version and compare
+all files in both `dist/` folders byte for byte, including provenance.
+These commands check the build. The recorded timing trials also required a
+private harness with fresh homes and network isolation.
+[Measurement outline](tooling/distribution/first-use.md#offline-measurement-outline)
+
 ## Replay the development grader
 
 Run this from the Engineering Pack root with Node 24 or 26 and pnpm 11.29.0.
