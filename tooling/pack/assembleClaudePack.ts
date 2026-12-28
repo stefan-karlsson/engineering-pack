@@ -1,4 +1,8 @@
 import { claudeCommittedIntake } from "./claudeCommittedIntake.ts";
+import {
+  claudeCommittedReader,
+  claudeReaderTarget,
+} from "./claudeCommittedReader.ts";
 import type { PackFile } from "./PackFile.ts";
 
 const portable = "skills/review-change/";
@@ -31,6 +35,7 @@ export function assembleClaudePack(
 
   return [
     { path: reviewerPath, content: reviewer },
+    { path: `claude/${claudeReaderTarget}`, content: claudeCommittedReader },
     ...files
       .filter((file) => file.path.startsWith(portable))
       .map((file) => ({

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { hash } from "node:crypto";
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { readPackSource } from "../files/readPackSource.ts";
 import { reviewerPath } from "../pack/assembleClaudePack.ts";
 import { assemblePack } from "../pack/assemblePack.ts";
+import { claudeReaderTarget } from "../pack/claudeCommittedReader.ts";
 import { Provenance } from "../pack/Provenance.ts";
 import { takeSnapshot } from "../selection/testing/disposableFolder.ts";
 import {
@@ -15,6 +16,7 @@ import {
 } from "../selection/testing/history/createHistory.ts";
 
 const skillPath = "claude/.claude/skills/review-change/SKILL.md";
+const readerPath = `claude/${claudeReaderTarget}`;
 const policyPath = "docs/old-ranking.md";
 const headRef = "refs/heads/pinned-clips";
 
@@ -55,6 +57,17 @@ test("the native package carries the review rules and references and pins every 
       assert.equal(native, content);
     }
   }
+  const reader = byPath.get(readerPath);
+  assert.ok(reader);
+  assert.ok(byPath.get(skillPath)?.includes(hash("sha256", reader)));
+  assert.equal(byPath.has(claudeReaderTarget), false);
+  assert.equal(
+    files.some(
+      ({ path }) =>
+        path.startsWith("codex/") && path.endsWith("read-commits.sh"),
+    ),
+    false,
+  );
   assert.match(
     byPath.get(reviewerPath) ?? "",
     /^tools: Read, Grep, Glob\nskills:\n {2}- review-change$/m,
@@ -65,7 +78,7 @@ test("the installed reader takes policy from the base and excludes local text", 
   await using history = await createHistory({ kind: "commit", format: "sha1" });
   history.checkOutFiles("pinned");
   await writeFile(join(history.folder, policyPath), "LOCAL POLICY TEXT");
-  const command = await makeReader([
+  const command = await makeReader(history.folder, [
     history.ids.split,
     headRef,
     `policy:${policyPath}`,
@@ -90,7 +103,7 @@ test("the installed reader takes policy from the base and excludes local text", 
 
 test("the installed reader withholds all evidence when required policy is missing", async () => {
   await using history = await createHistory({ kind: "commit", format: "sha1" });
-  const command = await makeReader([
+  const command = await makeReader(history.folder, [
     history.ids.pinned,
     headRef,
     `policy:${policyPath}`,
@@ -114,7 +127,7 @@ test("the installed reader preserves exact policy and support file endings", asy
   const revision = await addEvidenceFiles(history, files);
   await history.point(headRef, { id: revision });
   const paths = Object.keys(files);
-  const command = await makeReader([
+  const command = await makeReader(history.folder, [
     revision,
     "HEAD",
     ...paths.map((path) => `policy:${path}`),
@@ -145,9 +158,15 @@ test("the installed reader counts trailing line feeds in its byte limits", async
     "support.md": "\n".repeat(4_000),
   });
   const baseArgs = [revision, revision];
-  const allowed = await makeReader([...baseArgs, "policy:at-limit.md"]);
-  const tooLarge = await makeReader([...baseArgs, "policy:over-limit.md"]);
-  const tooLargeTogether = await makeReader([
+  const allowed = await makeReader(history.folder, [
+    ...baseArgs,
+    "policy:at-limit.md",
+  ]);
+  const tooLarge = await makeReader(history.folder, [
+    ...baseArgs,
+    "policy:over-limit.md",
+  ]);
+  const tooLargeTogether = await makeReader(history.folder, [
     ...baseArgs,
     "policy:at-limit.md",
     "support:support.md",
@@ -169,6 +188,49 @@ test("the installed reader counts trailing line feeds in its byte limits", async
     /Combined evidence exceeds the size limit/u,
   );
   assert.equal(overCombined.stdout, "");
+});
+
+test("each fresh call checks the installed bytes and reads the selected ref again", async () => {
+  await using history = await createHistory({ kind: "commit", format: "sha1" });
+  const command = await makeReader(history.folder, [
+    history.ids.split,
+    headRef,
+  ]);
+  const reader = join(history.folder, claudeReaderTarget);
+
+  const first = runReader(command, history.folder);
+  await history.point(headRef, { id: history.ids.split });
+  const moved = runReader(command, history.folder);
+
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(moved.status, 0, moved.stderr);
+  assertReceiptDigest(first.stdout);
+  assertReceiptDigest(moved.stdout);
+  assert.notEqual(first.stdout, moved.stdout);
+
+  const approved = await readFile(reader);
+  await writeFile(reader, Buffer.concat([approved, Buffer.from([0])]));
+  const altered = runReader(command, history.folder);
+
+  assert.equal(altered.status, 1, altered.stderr);
+  assert.match(
+    altered.stderr,
+    /Installed reader differs from the approved bytes/u,
+  );
+  assert.equal(altered.stdout, "");
+
+  await unlink(reader);
+  const missing = runReader(command, history.folder);
+
+  assert.equal(missing.status, 1, missing.stderr);
+  assert.match(missing.stderr, /Installed reader missing/u);
+  assert.equal(missing.stdout, "");
+
+  await writeFile(reader, approved);
+  const restored = runReader(command, history.folder);
+
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.equal(restored.stdout, moved.stdout);
 });
 
 function assertReceiptDigest(output: string) {
@@ -197,7 +259,7 @@ async function addEvidenceFiles(
   );
 }
 
-async function makeReader(args: readonly string[]) {
+async function makeReader(project: string, args: readonly string[]) {
   const read = await readPackSource(process.cwd());
   assert.equal(read.kind, "read");
   const pack = assemblePack(read.source);
@@ -209,11 +271,17 @@ async function makeReader(args: readonly string[]) {
     ?.split("\n```")
     .at(0);
   assert.ok(template);
-  assert.match(template, /^set -- 'BASE' 'HEAD'.*$/mu);
+  const target = join(project, claudeReaderTarget);
+  const reader = pack.files.find(({ path }) => path === readerPath);
+  assert.ok(reader);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, reader.content);
+  const argumentTemplate = "-- 'BASE' 'HEAD'";
+  assert.ok(template.includes(argumentTemplate));
 
   return template.replace(
-    /^set -- 'BASE' 'HEAD'.*$/mu,
-    `set -- ${args.map((arg) => `'${arg}'`).join(" ")}`,
+    argumentTemplate,
+    `-- ${args.map((arg) => `'${arg}'`).join(" ")}`,
   );
 }
 

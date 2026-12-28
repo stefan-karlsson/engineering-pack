@@ -31,6 +31,9 @@ files and open the trusted project in their existing client.
    with unlinked destinations. If this is an update, verify the existing
    files against their approved build and compare the worktree with its
    reviewed revision. Stop for edits, unknown ownership, links or recovery.
+   For an installation from the inline-reader draft, use that draft's
+   maintainer tooling to verify the old build and finish any pending recovery
+   before applying the new build.
 4. Set `TEAM_CHECKOUT` to the absolute root of that team checkout and
    `PACK_DIST` to the absolute directory containing the approved
    `provenance.json`. Set `APPROVED_SHA256` to its 64-character lowercase
@@ -52,7 +55,9 @@ files and open the trusted project in their existing client.
    version when the build changes.
 
 The project receives the full skill and local reference for each client,
-including the licence and notice. Claude Code independent review stays
+including the licence and notice. The Claude skill also receives
+`scripts/read-commits.sh`. Its ownership record and provenance pin cover the
+reader. Claude Code independent review stays
 disabled. The contributor proof role stays with the contributor tooling.
 The Codex launcher prints why independent review is unavailable and exits
 with status 3. Run it with `sh .codex/review-change.sh` from the repository root.

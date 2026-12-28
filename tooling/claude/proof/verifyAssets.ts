@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 import { readPackSource } from "../../files/readPackSource.ts";
 import { reviewerPath } from "../../pack/assembleClaudePack.ts";
 import { assemblePack } from "../../pack/assemblePack.ts";
+import { claudeReaderTarget } from "../../pack/claudeCommittedReader.ts";
 
 const directory = "claude/.claude/";
 const reviewer = "agents/code-reviewer.md";
@@ -40,7 +41,10 @@ export async function approveAssets(source: string): Promise<ApprovedAssets> {
   );
   const native = new Map(
     Array.from(contents)
-      .filter(([path]) => path.startsWith(directory))
+      .filter(
+        ([path]) =>
+          path.startsWith(directory) && path !== `claude/${claudeReaderTarget}`,
+      )
       .map(([path, content]) => [path.slice(directory.length), content]),
   );
   // The restricted proof receives its prepared packet and portable review rules.

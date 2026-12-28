@@ -1,6 +1,6 @@
 {
   "name": "engineering-pack",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Engineering practices for AI coding agents, starting with review of a supplied change.",
   "private": true,
   "license": "Apache-2.0",

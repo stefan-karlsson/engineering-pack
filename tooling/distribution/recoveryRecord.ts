@@ -2,7 +2,12 @@ import { Buffer } from "node:buffer";
 import { hash } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import { z } from "zod";
-import { nativePaths, Ownership, ownershipPath } from "./approvedAssets.ts";
+import {
+  inlineReaderPaths,
+  nativePaths,
+  Ownership,
+  ownershipPath,
+} from "./approvedAssets.ts";
 import { readOptional } from "./nativeFiles.ts";
 
 const FileImage = z.strictObject({
@@ -18,6 +23,8 @@ const ManagedFile = z.strictObject({
 export type ManagedFile = z.infer<typeof ManagedFile>;
 
 export const managedPaths = [...nativePaths, ownershipPath];
+const inlineReaderManagedPaths = [...inlineReaderPaths, ownershipPath];
+const inlineReaderVersion = "0.0.1";
 export const recoveryPath = "engineering-pack.recovery.json";
 const CheckoutIdentity = z.strictObject({
   path: z.string(),
@@ -25,22 +32,20 @@ const CheckoutIdentity = z.strictObject({
   inode: z.string(),
 });
 
-export const RecoveryRecord = z
-  .strictObject({
-    format: z.literal(2),
-    checkout: CheckoutIdentity,
-    operation: z.enum(["apply", "remove"]),
-    approved: Ownership,
-    before: z.array(ManagedFile),
-    adopt: z.boolean(),
-    newFileMode: z.number().int().min(0).max(0o644),
-  })
-  .refine(
-    ({ before }) =>
-      before.length === managedPaths.length &&
-      before.every(({ path }, position) => path === managedPaths[position]),
-    "Expected the exact managed paths, with the ownership record last.",
-  );
+const RecoveryRecordShape = z.strictObject({
+  format: z.literal(2),
+  checkout: CheckoutIdentity,
+  operation: z.enum(["apply", "remove"]),
+  approved: Ownership,
+  before: z.array(ManagedFile),
+  adopt: z.boolean(),
+  newFileMode: z.number().int().min(0).max(0o644),
+});
+
+export const RecoveryRecord = RecoveryRecordShape.refine(
+  ({ before }) => hasManagedPaths(before, managedPaths),
+  "Expected the exact managed paths, with the ownership record last.",
+);
 export type RecoveryRecord = z.infer<typeof RecoveryRecord>;
 
 export function readOwnership(files: readonly ManagedFile[]) {
@@ -73,6 +78,17 @@ export function checkOwnedFiles(
       );
     }
   }
+  const unowned = files.find(
+    ({ path, image }) =>
+      path !== ownershipPath &&
+      image !== null &&
+      !ownership.files.some((file) => file.path === path),
+  );
+  if (unowned !== undefined) {
+    throw new Error(
+      `Unowned file: ${unowned.path}. Save it outside skill discovery before trying again.`,
+    );
+  }
 }
 
 export function encodeRecord(record: Ownership | RecoveryRecord) {
@@ -92,7 +108,7 @@ export async function readRecovery(project: string) {
   if (bytes === undefined) {
     return undefined;
   }
-  const record = parseRecovery(bytes);
+  const { record, isInlineReaderJournal } = parseRecovery(bytes);
   const { path, device, inode } = await readCheckoutIdentity(project);
   if (
     record.checkout.path !== path ||
@@ -102,6 +118,9 @@ export async function readRecovery(project: string) {
     throw new Error(
       `Recovery record belongs to a different checkout: ${recoveryPath}. Recover in the original checkout, or save the record outside this checkout and inspect its Git state before proceeding.`,
     );
+  }
+  if (isInlineReaderJournal) {
+    throw new Error(inlineReaderRecoveryMessage(record.approved));
   }
   return record;
 }
@@ -114,9 +133,23 @@ export async function readCheckoutIdentity(project: string) {
 
 function parseRecovery(bytes: Buffer) {
   try {
-    const record = RecoveryRecord.parse(JSON.parse(bytes.toString("utf8")));
+    const record = RecoveryRecordShape.parse(
+      JSON.parse(bytes.toString("utf8")),
+    );
     if (bytes.equals(encodeRecord(record))) {
-      return record;
+      if (hasManagedPaths(record.before, managedPaths)) {
+        return { record, isInlineReaderJournal: false };
+      }
+      if (
+        hasManagedPaths(record.before, inlineReaderManagedPaths) &&
+        hasManagedPaths(record.approved.files, inlineReaderPaths)
+      ) {
+        const previous = readOwnership(record.before);
+        if (previous !== undefined) {
+          checkOwnedFiles(record.before, previous);
+        }
+        return { record, isInlineReaderJournal: true };
+      }
     }
   } catch {
     // Invalid records need manual inspection before any managed path changes.
@@ -124,6 +157,23 @@ function parseRecovery(bytes: Buffer) {
   throw new Error(
     `Invalid recovery record: ${recoveryPath}. Save a copy and reconcile the managed paths with the last reviewed Git state before clearing it.`,
   );
+}
+
+function hasManagedPaths(
+  files: readonly { readonly path: string }[],
+  paths: readonly string[],
+) {
+  return (
+    files.length === paths.length &&
+    files.every(({ path }, position) => path === paths[position])
+  );
+}
+
+function inlineReaderRecoveryMessage(approved: Ownership) {
+  if (approved.version !== inlineReaderVersion) {
+    return `Unsupported inline-reader recovery version ${approved.version}. Keep ${recoveryPath} and identify the approved tooling that created it before proceeding.`;
+  }
+  return `Recovery required for the 0.0.1 inline-reader draft. With clients closed, use the prior approved 0.0.1 tooling to run retry or rollback for this checkout, with the original approved build and its independently verified pin. Finish recovery before upgrading. Keep ${recoveryPath} in place for that recovery.`;
 }
 
 export function recoveryMessage(record: RecoveryRecord) {

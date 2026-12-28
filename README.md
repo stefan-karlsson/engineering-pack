@@ -45,9 +45,10 @@ session's permissions are unclear, stop before invoking. Use the
 [paste-ready invented example](tooling/distribution/first-use.md#first-review-example)
 if you are unsure about sharing real material.
 
-For a committed comparison in Claude Code on Linux, give `/review-change`
-the base, head and agreed requirement. The skill reads the selected commits
-with Git and reports in the same conversation. [Review two commits](tooling/distribution/first-use.md#review-two-commits-in-claude-code)
+For a committed comparison in Claude Code on Linux, type `/review-change` in
+the prompt, then enter the base, head and agreed requirement. Two Bash calls verify the bundled reader and read
+the selected commits with Git. The skill reports in the same conversation.
+[Review two commits](tooling/distribution/first-use.md#review-two-commits-in-claude-code)
 
 For a supplied diff, ask for a review against the agreed requirements and include the diff. To
 request the skill by name, start with `/review-change` in Claude Code or

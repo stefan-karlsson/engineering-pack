@@ -48,11 +48,17 @@ offline build or the [maintainer setup](README.md#install-or-update-the-draft)
 to prepare the checkout, then [build](../../CONTRIBUTING.md#build-the-pack).
 Stop if you cannot obtain the approved material and pin.
 
-Compare the SHA-256 of `dist/provenance.json` with that pin. For Claude Code,
-verify the four files under `claude/.claude/skills/review-change/` in the
-manifest. For Codex CLI, use `skills/review-change/`. Require the exact inventory of `SKILL.md`,
-`LICENSE`, `NOTICE` and `references/example-reviews.md`. The client and
-a local SHA-256 utility suffice when using a verified prebuilt folder.
+Compare the SHA-256 of `dist/provenance.json` with that pin. Check each
+file against the matching manifest entry. Require this exact inventory.
+
+| Client | Folder in the build | Expected files |
+| --- | --- | --- |
+| Claude Code | `claude/.claude/skills/review-change/` | `SKILL.md`, `LICENSE`, `NOTICE`, `references/example-reviews.md`, `scripts/read-commits.sh` |
+| Codex CLI | `skills/review-change/` | `SKILL.md`, `LICENSE`, `NOTICE`, `references/example-reviews.md` |
+
+Keep the verified build outside the project. You will need its Claude
+`SKILL.md` to check the Bash calls. A local SHA-256 utility suffices to
+verify a prebuilt folder.
 
 Complete the [overlap checks](#check-for-overlap) before creating the
 destination. With the client closed, copy the complete verified
@@ -76,8 +82,9 @@ Pull or obtain the approved revision. Check the checked-out commit ID
 and its listed files against the review or that revision. Inspect the actual
 worktree as well as the revision, including local and ignored files under
 the skill paths. Proceed only when the exact revision and approved native
-files match and the scope checks still pass. This route uses the team's
-native files with your existing client.
+files match and the scope checks still pass. Keep the approved Claude
+`SKILL.md` available outside the project for checking Bash calls. Get it
+from the team approval or verify it against the digest in that approval.
 
 ## Check what the client loads
 
@@ -86,12 +93,13 @@ project switch. Check these expected commands and paths.
 
 | Client | Find the skill | Expected project source |
 | --- | --- | --- |
-| Claude Code | Look for `/review-change` among the available commands. The Linux probe saw it in the startup skill and command inventory. | `.claude/skills/review-change/SKILL.md`. The probe checked the expanded body and a Read of the project reference. |
+| Claude Code | Look for `/review-change` in the command picker. An interactive replay on Linux with Claude Code 2.1.357 saw it with project settings. | `.claude/skills/review-change/SKILL.md`. The earlier scripted probe checked the expanded body and a Read of the project reference. |
 | Codex CLI | Look for `$review-change` in skill selection. The Linux probe checked an explicit request. | `.agents/skills/review-change/SKILL.md`. The probe checked the source path and body sent with the request. |
 
 If your client shows the skill's source, match it to the verified project
-path. The interactive pickers and where they show source still need
-confirmation. If the source is missing, ambiguous or different, stop the
+path. The Linux Claude Code replay confirmed command visibility. How the
+picker displays the source and how a person approves the calls still need
+verification. If you cannot verify the source, or it differs, stop the
 installed trial. Resolve the overlap or use the verified portable
 `SKILL.md` and its bundled reference directly in a fresh session on the
 invented example, after checking permissions and data handling. Record the
@@ -99,19 +107,51 @@ fallback as a manual trial without client discovery.
 
 ## Review two commits in Claude Code
 
-Open the verified project skill at the root of a trusted Linux checkout. Use
-the current session only if its permissions and data-sharing rules allow
-sending the chosen code and requirements. Confirm the Git read through the
-session's normal permission flow. Keep the existing session settings.
+Start a fresh interactive Claude Code session at the root of the trusted Linux
+checkout with the verified project skill. Use a session that loads project
+skills and allows sharing the selected code and requirements. Keep your
+project's permission and data-sharing rules.
 
 Check `git --version` before using this route. The reader uses
 `git --attr-source` to take diff attributes from the base commit. That option
-requires Git 2.41 or later. This walkthrough was tested on Git 2.53.0 with
-Claude Code 2.1.357 on Linux.
+requires Git 2.41 or later. The entry steps were observed with Claude Code
+2.1.357 on Linux. The verified reader was exercised directly in an offline
+Linux shell with Git 2.53.0.
 
-```text
-/review-change base=refs/heads/main head=HEAD policy=docs/feed.md support=src/pinned.ts requirement=Muted clips must stay hidden, including pinned clips.
-```
+1. Type `/review-change` and check that the command picker offers it. If the
+   command is missing, clear the prompt before submitting. Check the project
+   root, trust and [skill source](#check-what-the-client-loads). In the Linux
+   check, `--restricted` hid the project command. If your rules require that
+   mode, stop the installed trial.
+2. With the command typed, add a space and enter or paste only the arguments
+   below. Press Enter to submit. Pasting the command together with multiline
+   arguments can send the whole request as plain text.
+
+   ```text
+   base=refs/heads/main head=HEAD policy=docs/feed.md support=src/pinned.ts requirement=Muted clips must stay hidden, including pinned clips.
+   ```
+3. Expect a permission prompt for each of the two Bash calls. If the command
+   is clipped, keep the prompt open and make the terminal wider and taller.
+   In the Linux replay, the top lines were hidden at 80 columns by 24 rows.
+   Resizing to 190 columns by 55 rows showed the full command.
+4. At each prompt, compare the complete command with the Bash block in your
+   verified copy of `SKILL.md` outside the project. Check the reader path,
+   SHA-256, and guards. Only the arguments after `bash -s --` may change.
+   Check the base, head, and approved paths against your request each time.
+   Keep the requirement text in the conversation. Approve only that call
+   using the one-time **Yes** option within your session's permissions.
+   The Linux replay displayed the parser warning “A quote after an opening
+   brace in this command can't be checked before it runs” on both calls.
+   Follow your session's rules for warnings. If you cannot complete the
+   check, decline and interrupt. Stop if a prompt is absent, any part of
+   the command stays clipped, or anything differs from the approved block
+   and arguments.
+5. If the reader is missing or differs from the approved bytes, stop and
+   close the client. Save any local edits outside skill discovery. Restore
+   the file from the same verified build or approved team revision and
+   verify the whole skill folder again. Start a fresh review so both reads
+   run again. A failure on the second call leaves the first result as
+   historical evidence.
 
 Replace the example refs and paths with your own. Use a full lowercase
 commit ID (40 hex digits for SHA-1 or 64 for SHA-256), `HEAD`, or a full ref
@@ -127,8 +167,10 @@ invalid. Use `policy=none` only if no repository policy document is required.
 Use `support=none` if no other files are needed. Policy comes from the base.
 Supporting files come from the head.
 
-The Bash reader uses Git and standard Linux tools. You can use an approved
-prebuilt pack without Node or npm. It reads a small text comparison
+The Bash reader uses Git and standard Linux tools. Each call checks the
+installed reader against the digest in the verified skill and runs the
+checked bytes from memory. You can use an approved prebuilt pack without
+Node or npm. It reads a small text comparison
 (10,000 bytes per read, 14,000 bytes for the rendered evidence before the
 digest) and excludes local changes. Each policy and support section gives
 the file byte count and includes its final line feeds.
@@ -187,9 +229,10 @@ which client and operating system you used.
 On Linux, Codex received the full skill and source path. Its in-client
 reference read needed a nested Bubblewrap namespace, which the fixture could
 not create. A read from the outer sandbox verified the local reference bytes.
-The probes exercised command startup and explicit invocation through scripted
-requests. The interactive skill picker, actual Git pull and user decisions
-were outside the trials.
+The earlier scripted probes covered startup and explicit invocation. A later
+interactive replay on Linux with Claude Code 2.1.357 confirmed the command
+was visible with project settings and absent with `--restricted`. Picker
+source display, actual Git pull and human approval still need verification.
 Gemini CLI and Antigravity have no verified first-use path.
 
 Independent committed review has a separate prerequisite in each client.
@@ -291,8 +334,10 @@ expected. There is no complete elapsed time to compare with 60 seconds.
 
 Reviewed native files let teammates use the project copy after their usual
 pull. Maintainers need Git, the approved build and the pack's Node tooling.
-APM 1.0.1 deployed both skill folders from a local package. It omitted the
-Codex stop, which needs separate repository ownership during a handover.
+APM 1.0.1 deployed both skill folders from the earlier local package. It
+omitted the Codex stop, which needs separate repository ownership during a
+handover. Verify the full inventory before using an APM copy of this draft,
+including the Claude reader.
 Earlier package checks also found gaps in the role's tool allowlist and skill
 preload. Keep the contributor role out of either deployment.
 

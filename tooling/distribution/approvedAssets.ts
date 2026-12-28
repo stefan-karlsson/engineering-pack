@@ -1,6 +1,7 @@
 import { hash } from "node:crypto";
 import { z } from "zod";
 import { codexLauncher, codexLauncherPath } from "../pack/assembleCodexPack.ts";
+import { claudeReaderTarget } from "../pack/claudeCommittedReader.ts";
 import { Provenance } from "../pack/Provenance.ts";
 import { readRequired } from "./nativeFiles.ts";
 
@@ -10,11 +11,13 @@ const skillFiles = [
   "NOTICE",
   "references/example-reviews.md",
 ];
-export const nativePaths = [
+export const inlineReaderPaths = [
   ...skillFiles.map((name) => `.claude/skills/review-change/${name}`),
   ...skillFiles.map((name) => `.agents/skills/review-change/${name}`),
   ".codex/review-change.sh",
 ];
+
+export const nativePaths = [...inlineReaderPaths, claudeReaderTarget];
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 export const Ownership = z
@@ -31,8 +34,11 @@ export const Ownership = z
   })
   .refine(
     ({ files }) =>
-      files.length === nativePaths.length &&
-      files.every(({ path }, position) => path === nativePaths[position]),
+      [nativePaths, inlineReaderPaths].some(
+        (paths) =>
+          files.length === paths.length &&
+          files.every(({ path }, position) => path === paths[position]),
+      ),
     "Expected the exact native file list.",
   );
 export type Ownership = z.infer<typeof Ownership>;

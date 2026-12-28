@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { readPackSource } from "../files/readPackSource.ts";
 import { writePack } from "../files/writePack.ts";
 import { assemblePack } from "../pack/assemblePack.ts";
+import { claudeReaderTarget } from "../pack/claudeCommittedReader.ts";
 import { Provenance } from "../pack/Provenance.ts";
 import { parseSkillFile } from "../pack/parseSkillFile.ts";
 import { type ApprovedSkill, observe, run } from "./observe.ts";
@@ -269,6 +270,7 @@ function nativePaths() {
   const paths = ["SKILL.md", reference, "LICENSE", "NOTICE"];
   return [
     stop,
+    claudeReaderTarget,
     ...paths.flatMap((path) => [
       `.claude/${skillFolder}/${path}`,
       `.agents/${skillFolder}/${path}`,
